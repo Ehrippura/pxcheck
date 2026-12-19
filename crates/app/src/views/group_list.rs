@@ -1,4 +1,5 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -13,7 +14,8 @@ const ROW_HEIGHT: f32 = 56.;
 pub const LIST_WIDTH: f32 = 300.;
 
 /// 左側的群組清單：上方是處理進度與一鍵處理完全相同的群組，下方是各組。
-/// 只繪製看得到的列，群組很多時也不會變慢。
+/// 只繪製看得到的列，群組很多時也不會變慢。`uniform_list` 本身不畫捲軸，
+/// 另外疊上 gpui-component 的 `Scrollbar`。
 #[derive(IntoElement)]
 pub struct GroupList {
     scan: Entity<Scan>,
@@ -157,8 +159,7 @@ impl RenderOnce for GroupList {
                 .collect()
         })
         .track_scroll(&self.scroll)
-        .flex_1()
-        .min_h_0();
+        .size_full();
 
         v_flex()
             .w(px(LIST_WIDTH))
@@ -167,6 +168,14 @@ impl RenderOnce for GroupList {
             .border_r_1()
             .border_color(theme.border)
             .child(header)
-            .child(rows)
+            .child(
+                // 捲軸以絕對位置疊在清單右側，容器需要是 relative
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .child(rows)
+                    .child(Scrollbar::vertical(&self.scroll)),
+            )
     }
 }
