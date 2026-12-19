@@ -5163,6 +5163,7 @@ version = "0.1.0"
 dependencies = [
  "gpui-kit",
  "pxcheck-core",
+ "rust-i18n",
 ]
 
 [[package]]

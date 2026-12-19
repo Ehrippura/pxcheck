@@ -1,0 +1,34 @@
+_version: 2
+
+# 介面文字。新增語系時在每個 key 下加上該語系的翻譯（例如 en: ...）。
+# %{name} 為參數，由程式以 t!("key", name = value) 帶入。
+
+toolbar:
+  pick_folder:
+    zh-TW: 選擇資料夾
+  no_folder:
+    zh-TW: 尚未選擇資料夾
+
+dialog:
+  pick_folder_confirm:
+    zh-TW: 選擇此資料夾
+
+status:
+  idle:
+    zh-TW: 請先選擇要檢查的資料夾
+  counting:
+    zh-TW: 讀取中…
+  counted:
+    zh-TW: 找到 %{count} 張圖片（僅第一層）
+  milestone_note:
+    zh-TW: M0：環境驗證 —— 相似圖片比對將在 M1、M2 加入
+
+error:
+  dialog:
+    zh-TW: 無法開啟資料夾選擇視窗：%{detail}
+  not_found:
+    zh-TW: 找不到這個資料夾
+  permission_denied:
+    zh-TW: 沒有權限讀取這個資料夾
+  io:
+    zh-TW: 讀取資料夾失敗：%{detail}

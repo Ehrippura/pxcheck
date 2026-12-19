@@ -21,9 +21,41 @@ pxcheck/
 ├─ crates/core/               # 不依賴 GUI：scan / hash / group / actions / cache
 ├─ crates/cli/                # 驗證演算法用的命令列工具
 └─ crates/app/                # GPUI 主程式
-   └─ src/ main.rs  state.rs  thumbnail.rs
-          views/ toolbar.rs  group_list.rs  group_detail.rs  confirm_dialog.rs
+   ├─ locales/app.yml         # 介面文字（目前只有 zh-TW）
+   └─ src/
+      ├─ main.rs              # 進入點，只負責初始化
+      ├─ i18n.rs              # 語系設定
+      ├─ fonts.rs             # 依平台與語系指定字型
+      ├─ window.rs            # 視窗建立與生命週期
+      ├─ commands.rs          # 使用者操作流程（對話框 → 模型）
+      ├─ model/               # 狀態 Entity 與背景工作，不產生介面文字
+      │  └─ folder_scan.rs
+      └─ views/               # 畫面
+         ├─ main_view.rs      # 根畫面，組合各元件
+         ├─ toolbar.rs        # 之後加入 group_list / group_detail / confirm_dialog 等
+         └─ status_panel.rs
 ```
+
+### 開發原則
+
+- **分層，不集中邏輯**
+  - 演算法放在 `core`，不依賴 GUI。
+  - app 內分成：
+    - `model`：狀態與背景工作
+    - `commands`：串接系統對話框等的操作流程
+    - `views`：只負責繪製
+  - `main.rs` 只做初始化。
+  - 新功能依職責放進對應模組，單一檔案變大時再拆。
+- **多語系**
+  - 介面以繁體中文為主，但所有介面文字都放在 `locales/app.yml`，程式用 `t!("key")` 取用，不寫死在程式碼裡。
+  - 錯誤在 model 中以型別保存，由 view 在顯示時翻譯。
+  - 常見的 I/O 錯誤使用自己的翻譯，不直接顯示作業系統的訊息，因為它會跟著系統語言。
+  - 語系由 rust-i18n 全域保存，gpui-component 內建元件的文字也會一起切換。
+  - 不依作業系統語言自動選擇介面語言，之後在設定中讓使用者選。
+  - 新增語系的步驟：
+    1. 在 `app.yml` 每個 key 下加上翻譯。
+    2. 把語系加入 `i18n::SUPPORTED_LOCALES`。
+    3. 視需要在 `fonts.rs` 指定字型。
 
 ## 3. 比對流程
 
