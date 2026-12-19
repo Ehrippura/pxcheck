@@ -14,11 +14,15 @@ pub mod group;
 pub mod perceptual;
 pub mod record;
 pub mod scan;
+pub mod sensitivity;
+pub mod thumbnail;
 
 pub use analyze::{Analysis, AnalyzeOptions, Progress, analyze};
 pub use content_hash::ContentHash;
 pub use error::{Error, Failure, FailureKind};
-pub use group::{Group, GroupKind, GroupMember};
+pub use group::{Group, GroupKind, GroupMember, find_groups};
 pub use perceptual::{PerceptualHash, PerceptualHasher, similarity};
 pub use record::ImageRecord;
 pub use scan::{ImageFile, ScanOptions};
+pub use sensitivity::Sensitivity;
+pub use thumbnail::load_thumbnail;

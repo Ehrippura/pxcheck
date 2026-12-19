@@ -8,20 +8,110 @@ toolbar:
     zh-TW: 選擇資料夾
   no_folder:
     zh-TW: 尚未選擇資料夾
+  recursive:
+    zh-TW: 含子資料夾
+  rescan:
+    zh-TW: 重新掃描
+  cancel:
+    zh-TW: 取消
+
+sensitivity:
+  label:
+    zh-TW: 相似度
+  strict:
+    zh-TW: 嚴格
+  normal:
+    zh-TW: 一般
+  loose:
+    zh-TW: 寬鬆
+  strict_tip:
+    zh-TW: 只找幾乎一樣的圖：縮放、重新壓縮、轉向
+  normal_tip:
+    zh-TW: 也找調過亮度等小幅修改的版本
+  loose_tip:
+    zh-TW: 也找差異較大的版本，誤判會比較多
 
 dialog:
   pick_folder_confirm:
     zh-TW: 選擇此資料夾
 
-status:
+message:
   idle:
     zh-TW: 請先選擇要檢查的資料夾
-  counting:
-    zh-TW: 讀取中…
-  counted:
-    zh-TW: 找到 %{count} 張圖片（僅第一層）
-  milestone_note:
-    zh-TW: 比對核心已完成（可用 pxcheck-cli 測試），比對結果的畫面將在 M2 加入
+  cancelled:
+    zh-TW: 已取消
+  cancelled_hint:
+    zh-TW: 按「重新掃描」再次分析
+  no_groups:
+    zh-TW: 沒有找到疑似重複的圖片
+  no_groups_hint:
+    zh-TW: 共檢查 %{images} 張圖片。可以把相似度調成「寬鬆」再看看。
+  no_images:
+    zh-TW: 這個資料夾中沒有圖片
+  no_images_hint_top_level:
+    zh-TW: 目前只檢查第一層，可以勾選「含子資料夾」一併檢查。
+  no_images_hint_recursive:
+    zh-TW: 支援的格式：JPEG、PNG、GIF、WebP、BMP、TIFF
+
+progress:
+  starting:
+    zh-TW: 準備中…
+  scanning:
+    zh-TW: 掃描中…已找到 %{found} 張圖片
+  hashing:
+    zh-TW: 分析中 %{done} / %{total}
+  grouping:
+    zh-TW: 比對中…
+
+group:
+  number:
+    zh-TW: "#%{number}"
+  identical:
+    zh-TW: 完全相同
+  similar:
+    zh-TW: 相似
+  count:
+    zh-TW: "%{count} 張"
+  header:
+    zh-TW: "群組 #%{number} · %{kind} · %{count} 張"
+
+member:
+  keep:
+    zh-TW: ★ 建議保留
+  identical:
+    zh-TW: 與建議保留的完全相同
+  similar:
+    zh-TW: 相似度 %{percent}%（距離 %{distance}）
+  undecodable:
+    zh-TW: 無法解析圖片
+
+thumbnail:
+  loading:
+    zh-TW: 載入中…
+  failed:
+    zh-TW: 無法顯示
+
+failures:
+  show:
+    zh-TW: "%{count} 個檔案無法處理"
+  title:
+    zh-TW: 無法處理的檔案（%{count} 個）
+  not_found:
+    zh-TW: 檔案不見了
+  permission_denied:
+    zh-TW: 沒有權限讀取
+  io:
+    zh-TW: 無法讀取：%{detail}
+  unsupported:
+    zh-TW: 格式不支援
+  too_large:
+    zh-TW: 圖片太大，無法解碼
+  corrupt:
+    zh-TW: 檔案損毀
+
+status:
+  summary:
+    zh-TW: 共 %{images} 張圖片 · %{groups} 組疑似重複 · 門檻 %{threshold}
 
 error:
   dialog:

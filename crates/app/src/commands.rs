@@ -3,10 +3,10 @@
 use gpui_kit::{App, Entity, PathPromptOptions, SharedString};
 use rust_i18n::t;
 
-use crate::model::{FolderScan, ScanError};
+use crate::model::{Scan, ScanError};
 
-/// 開啟系統的資料夾選擇視窗，選定後開始掃描。使用者取消時不做任何事。
-pub fn pick_folder(scan: Entity<FolderScan>, cx: &mut App) {
+/// 開啟系統的資料夾選擇視窗，選定後開始分析。使用者取消時不做任何事。
+pub fn pick_folder(scan: Entity<Scan>, cx: &mut App) {
     let picked = cx.prompt_for_paths(PathPromptOptions {
         files: false,
         directories: true,
@@ -28,7 +28,7 @@ pub fn pick_folder(scan: Entity<FolderScan>, cx: &mut App) {
         };
 
         if let Some(folder) = folder {
-            scan.update(cx, |scan, cx| scan.start(folder, cx));
+            scan.update(cx, |scan, cx| scan.open(folder, cx));
         }
     })
     .detach();

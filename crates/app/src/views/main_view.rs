@@ -1,49 +1,109 @@
-use gpui_kit::component::ActiveTheme as _;
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::*;
+use rust_i18n::t;
 
-use crate::commands;
-use crate::model::FolderScan;
+use crate::model::{Scan, ScanState, Selection};
 
-use super::status_panel::StatusPanel;
+use super::failure_list::FailureList;
+use super::group_detail::GroupDetail;
+use super::group_list::GroupList;
+use super::message_panel::MessagePanel;
+use super::progress_panel::ProgressPanel;
+use super::status_bar::StatusBar;
+use super::text;
 use super::toolbar::Toolbar;
 
-/// 主視窗的根畫面：持有狀態模型，組合工具列與內容區。
+/// 主視窗的根畫面：持有狀態模型，依狀態組合工具列、內容區與狀態列。
 pub struct MainView {
-    scan: Entity<FolderScan>,
+    scan: Entity<Scan>,
+    group_scroll: UniformListScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
 impl MainView {
     pub fn new(cx: &mut Context<Self>) -> Self {
-        let scan = cx.new(|_| FolderScan::new());
-        let subscriptions = vec![cx.observe(&scan, |_, _, cx| cx.notify())];
+        let scan = cx.new(Scan::new);
+        let thumbnails = scan.read(cx).thumbnails().clone();
+        let subscriptions = vec![
+            cx.observe(&scan, |_, _, cx| cx.notify()),
+            cx.observe(&thumbnails, |_, _, cx| cx.notify()),
+        ];
         Self {
             scan,
+            group_scroll: UniformListScrollHandle::new(),
             _subscriptions: subscriptions,
         }
+    }
+
+    fn content(&self, cx: &App) -> AnyElement {
+        let scan = self.scan.read(cx);
+        match scan.state() {
+            ScanState::Idle => MessagePanel::new(t!("message.idle")).into_any_element(),
+            ScanState::Running(progress) => ProgressPanel::new(*progress).into_any_element(),
+            ScanState::Cancelled => MessagePanel::new(t!("message.cancelled"))
+                .hint(t!("message.cancelled_hint"))
+                .into_any_element(),
+            ScanState::Failed(error) => {
+                MessagePanel::new(text::scan_error(error)).into_any_element()
+            }
+            ScanState::Done => self.results(cx),
+        }
+    }
+
+    fn results(&self, cx: &App) -> AnyElement {
+        let scan = self.scan.read(cx);
+        let Some(results) = scan.results() else {
+            return div().into_any_element();
+        };
+        let detail = match scan.selection() {
+            Some(Selection::Group(index)) => results.group(index).map(|group| {
+                let thumbnails = scan.thumbnails().read(cx);
+                GroupDetail::new(index, group, results, thumbnails).into_any_element()
+            }),
+            Some(Selection::Failures) => Some(FailureList::new(results).into_any_element()),
+            None => None,
+        };
+
+        if results.images().is_empty() && detail.is_none() {
+            let hint = if scan.recursive() {
+                t!("message.no_images_hint_recursive")
+            } else {
+                t!("message.no_images_hint_top_level")
+            };
+            return MessagePanel::new(t!("message.no_images"))
+                .hint(hint)
+                .into_any_element();
+        }
+        if results.groups().is_empty() {
+            return detail.unwrap_or_else(|| {
+                MessagePanel::new(t!("message.no_groups"))
+                    .hint(t!(
+                        "message.no_groups_hint",
+                        images = results.images().len()
+                    ))
+                    .into_any_element()
+            });
+        }
+
+        h_flex()
+            .flex_1()
+            .min_h_0()
+            .items_start()
+            .child(GroupList::new(self.scan.clone(), self.group_scroll.clone()))
+            .children(detail)
+            .into_any_element()
     }
 }
 
 impl Render for MainView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let scan = self.scan.read(cx);
-        let folder = scan
-            .folder()
-            .map(|folder| SharedString::from(folder.display().to_string()));
-        let status = scan.status().clone();
-
-        let scan = self.scan.clone();
-        let toolbar = Toolbar::new(folder)
-            .on_pick_folder(move |_, _, cx| commands::pick_folder(scan.clone(), cx));
-
         let theme = cx.theme();
-        div()
+        v_flex()
             .size_full()
-            .flex()
-            .flex_col()
             .bg(theme.background)
             .text_color(theme.foreground)
-            .child(toolbar)
-            .child(StatusPanel::new(status))
+            .child(Toolbar::new(self.scan.clone()))
+            .child(self.content(cx))
+            .child(StatusBar::new(self.scan.clone()))
     }
 }

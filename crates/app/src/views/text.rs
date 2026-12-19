@@ -1,0 +1,116 @@
+//! 把模型與比對核心的型別翻譯成目前語系的文字。畫面上的文字都經過這裡或 `t!`。
+
+use std::io;
+
+use pxcheck_core::{FailureKind, GroupKind, GroupMember, Progress, Sensitivity};
+use rust_i18n::t;
+
+use crate::model::{ScanError, ScanResults};
+
+/// 常見的 I/O 錯誤使用自己的翻譯，不直接顯示作業系統的訊息，
+/// 因為那會跟著系統語言（例如日文 Windows 會顯示日文）。
+pub fn scan_error(error: &ScanError) -> String {
+    match error {
+        ScanError::Dialog(detail) => t!("error.dialog", detail = detail).into_owned(),
+        ScanError::Io(err) => match err.kind() {
+            io::ErrorKind::NotFound => t!("error.not_found").into_owned(),
+            io::ErrorKind::PermissionDenied => t!("error.permission_denied").into_owned(),
+            _ => t!("error.io", detail = err).into_owned(),
+        },
+    }
+}
+
+pub fn failure_reason(kind: &FailureKind) -> String {
+    match kind {
+        FailureKind::Io(err) => match err.kind() {
+            io::ErrorKind::NotFound => t!("failures.not_found").into_owned(),
+            io::ErrorKind::PermissionDenied => t!("failures.permission_denied").into_owned(),
+            _ => t!("failures.io", detail = err).into_owned(),
+        },
+        FailureKind::Unsupported(_) => t!("failures.unsupported").into_owned(),
+        FailureKind::TooLarge => t!("failures.too_large").into_owned(),
+        FailureKind::Corrupt(_) => t!("failures.corrupt").into_owned(),
+    }
+}
+
+pub fn progress(progress: Option<Progress>) -> String {
+    match progress {
+        None => t!("progress.starting").into_owned(),
+        Some(Progress::Scanning { found }) => t!("progress.scanning", found = found).into_owned(),
+        Some(Progress::Hashing { done, total }) => {
+            t!("progress.hashing", done = done, total = total).into_owned()
+        }
+        Some(Progress::Grouping) => t!("progress.grouping").into_owned(),
+    }
+}
+
+pub fn group_kind(kind: GroupKind) -> String {
+    match kind {
+        GroupKind::Identical => t!("group.identical").into_owned(),
+        GroupKind::Similar => t!("group.similar").into_owned(),
+    }
+}
+
+/// 成員與建議保留那張的關係。`is_keep` 為 true 時就是建議保留的那張。
+pub fn member_relation(member: &GroupMember, is_keep: bool, results: &ScanResults) -> String {
+    if is_keep {
+        return t!("member.keep").into_owned();
+    }
+    if member.identical_to_keep {
+        return t!("member.identical").into_owned();
+    }
+    match member.distance {
+        Some(distance) => t!(
+            "member.similar",
+            percent = (results.similarity(distance) * 100.0).round(),
+            distance = distance
+        )
+        .into_owned(),
+        None => t!("member.undecodable").into_owned(),
+    }
+}
+
+pub fn sensitivity(sensitivity: Sensitivity) -> String {
+    match sensitivity {
+        Sensitivity::Strict => t!("sensitivity.strict").into_owned(),
+        Sensitivity::Normal => t!("sensitivity.normal").into_owned(),
+        Sensitivity::Loose => t!("sensitivity.loose").into_owned(),
+    }
+}
+
+pub fn sensitivity_tip(sensitivity: Sensitivity) -> String {
+    match sensitivity {
+        Sensitivity::Strict => t!("sensitivity.strict_tip").into_owned(),
+        Sensitivity::Normal => t!("sensitivity.normal_tip").into_owned(),
+        Sensitivity::Loose => t!("sensitivity.loose_tip").into_owned(),
+    }
+}
+
+/// 1024 進位，保留一位小數。單位是國際通用的符號，不需翻譯。
+pub fn size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    let mut value = bytes as f64 / 1024.0;
+    let mut unit = 0;
+    while value >= 1024.0 && unit < UNITS.len() - 1 {
+        value /= 1024.0;
+        unit += 1;
+    }
+    format!("{value:.1} {}", UNITS[unit])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_sizes() {
+        assert_eq!(size(0), "0 B");
+        assert_eq!(size(1023), "1023 B");
+        assert_eq!(size(1024), "1.0 KB");
+        assert_eq!(size(1536 * 1024), "1.5 MB");
+        assert_eq!(size(3 * 1024 * 1024 * 1024), "3.0 GB");
+    }
+}

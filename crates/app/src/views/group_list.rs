@@ -1,0 +1,126 @@
+use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
+use gpui_kit::*;
+use pxcheck_core::GroupKind;
+use rust_i18n::t;
+
+use crate::model::{Scan, Selection};
+
+use super::text;
+
+const ROW_HEIGHT: f32 = 56.;
+pub const LIST_WIDTH: f32 = 300.;
+
+/// 左側的群組清單。只繪製看得到的列，群組很多時也不會變慢。
+#[derive(IntoElement)]
+pub struct GroupList {
+    scan: Entity<Scan>,
+    scroll: UniformListScrollHandle,
+}
+
+impl GroupList {
+    pub fn new(scan: Entity<Scan>, scroll: UniformListScrollHandle) -> Self {
+        Self { scan, scroll }
+    }
+}
+
+impl RenderOnce for GroupList {
+    fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
+        let theme = cx.theme();
+        let count = self
+            .scan
+            .read(cx)
+            .results()
+            .map_or(0, |results| results.groups().len());
+        let scan = self.scan.clone();
+
+        div()
+            .w(px(LIST_WIDTH))
+            .h_full()
+            .flex_none()
+            .border_r_1()
+            .border_color(theme.border)
+            .child(
+                uniform_list("groups", count, move |range, _, cx| {
+                    let state = scan.read(cx);
+                    let Some(results) = state.results() else {
+                        return Vec::new();
+                    };
+                    let selected = state.selection();
+                    let theme = cx.theme();
+
+                    range
+                        .filter_map(|index| {
+                            let group = results.group(index)?;
+                            let keep = results.image(group.keep());
+                            let name = keep
+                                .file
+                                .path
+                                .file_name()
+                                .map(|name| name.to_string_lossy().into_owned())
+                                .unwrap_or_default();
+                            let is_selected = selected == Some(Selection::Group(index));
+                            let kind_color = match group.kind {
+                                GroupKind::Identical => theme.warning,
+                                GroupKind::Similar => theme.info,
+                            };
+                            let scan = scan.clone();
+
+                            Some(
+                                v_flex()
+                                    .id(index)
+                                    .w_full()
+                                    .h(px(ROW_HEIGHT))
+                                    .px_3()
+                                    .justify_center()
+                                    .gap_0p5()
+                                    .border_b_1()
+                                    .border_color(theme.border)
+                                    .when(is_selected, |row| row.bg(theme.list_active))
+                                    .when(!is_selected, |row| {
+                                        row.hover(|row| row.bg(theme.list_hover))
+                                    })
+                                    .cursor_pointer()
+                                    .on_click(move |_, _, cx| {
+                                        scan.update(cx, |scan, cx| {
+                                            scan.select(Selection::Group(index), cx)
+                                        })
+                                    })
+                                    .child(
+                                        h_flex()
+                                            .gap_2()
+                                            .text_sm()
+                                            .child(div().font_weight(FontWeight::SEMIBOLD).child(
+                                                t!("group.number", number = index + 1).into_owned(),
+                                            ))
+                                            .child(
+                                                div()
+                                                    .text_color(kind_color)
+                                                    .child(text::group_kind(group.kind)),
+                                            )
+                                            .child(div().flex_1())
+                                            .child(
+                                                div().text_color(theme.muted_foreground).child(
+                                                    t!("group.count", count = group.members.len())
+                                                        .into_owned(),
+                                                ),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(theme.muted_foreground)
+                                            .overflow_hidden()
+                                            .text_ellipsis()
+                                            .whitespace_nowrap()
+                                            .child(name),
+                                    ),
+                            )
+                        })
+                        .collect()
+                })
+                .track_scroll(&self.scroll)
+                .size_full(),
+            )
+    }
+}

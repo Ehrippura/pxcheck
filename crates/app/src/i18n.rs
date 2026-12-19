@@ -51,9 +51,63 @@ mod tests {
         // 缺少翻譯時 t! 會回傳 key 本身
         assert_eq!(t!("toolbar.pick_folder", locale = "zh-TW"), "選擇資料夾");
         assert_eq!(
-            t!("status.counted", locale = "zh-TW", count = 3),
-            "找到 3 張圖片（僅第一層）"
+            t!("progress.hashing", locale = "zh-TW", done = 3, total = 10),
+            "分析中 3 / 10"
         );
+        // YAML 中沒加引號時，空白後的 # 會被當成註解而截斷
+        assert_eq!(
+            t!(
+                "group.header",
+                locale = "zh-TW",
+                number = 2,
+                kind = "相似",
+                count = 4
+            ),
+            "群組 #2 · 相似 · 4 張"
+        );
+    }
+
+    /// 程式中每個 `t!("key")` 在每個支援的語系都要有翻譯，避免 key 打錯或漏加。
+    #[test]
+    fn every_key_used_in_code_is_translated() {
+        let keys = keys_used_in(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+        assert!(keys.len() > 20, "只找到 {} 個 key", keys.len());
+        for locale in SUPPORTED_LOCALES {
+            for key in &keys {
+                assert_ne!(
+                    t!(key.as_str(), locale = locale),
+                    key.as_str(),
+                    "{locale} 缺少翻譯：{key}"
+                );
+            }
+        }
+    }
+
+    fn keys_used_in(dir: &std::path::Path) -> std::collections::BTreeSet<String> {
+        const MARKER: &str = "t!(\"";
+        let mut keys = std::collections::BTreeSet::new();
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                keys.extend(keys_used_in(&path));
+            } else if path.extension().is_some_and(|ext| ext == "rs") {
+                let source = std::fs::read_to_string(&path).unwrap();
+                for (start, _) in source.match_indices(MARKER) {
+                    // 排除 format! 這類名稱以 t 結尾的巨集
+                    let previous = source[..start].chars().next_back();
+                    if previous.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+                        continue;
+                    }
+                    let rest = &source[start + MARKER.len()..];
+                    let key = &rest[..rest.find('"').unwrap()];
+                    // 這個檔案裡說明用的範例
+                    if key != "key" {
+                        keys.insert(key.to_string());
+                    }
+                }
+            }
+        }
+        keys
     }
 
     #[test]
