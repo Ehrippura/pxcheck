@@ -326,6 +326,43 @@ pub trait PerceptualHasher: Send + Sync {
   - 快捷鍵寫成 `secondary-o` 會在啟動時 panic（沒有指定平台時無法解析），改成依平台選 `ctrl-o`／`cmd-o`，並加入測試確認所有快捷鍵都能解析。
   - 從 `_duplicates` 放回後會留下空的資料夾（`_duplicates/副本/`），改成放回後移除因此變空的資料夾。再測一次，復原後 `_duplicates` 整個被移除。
 
+### M5 驗證方式（規劃）
+
+完成標準是三平台建置成功，但建置成功看不出 macOS／Linux 上的實際行為，所以分三層驗證。M0～M4 在 Windows 上開發，M5 起改在 macOS 上開發。
+
+**1. GitHub Actions**
+- `windows-latest`、`macos-latest`（Apple Silicon）、`ubuntu-latest` 各一個 job：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、release 建置並上傳打包好的檔案。
+- Ubuntu 先安裝 gpui 需要的系統套件（Vulkan、Wayland、X11、xkbcommon、fontconfig 等）。
+- 資源回收筒的測試（`--ignored recycle_bin`）在 Windows 與 Linux 上執行；它已用 cfg 排除 macOS。
+- 快取編譯結果（gpui 第一次完整建置要好幾分鐘）。私有 repo 的 macOS runner 較耗分鐘數，必要時限制觸發條件。
+
+**2. 依平台而不同的地方**（目前的 `cfg` 都要逐一確認）
+- 選擇資料夾的快捷鍵：macOS 為 Cmd+O，其他為 Ctrl+O（`keymap.rs`）。
+- 復原：macOS 無法從垃圾桶還原，不顯示復原按鈕（`DisposalMethod::can_restore`）；Linux 要實際從 freedesktop Trash 還原成功。
+- 檔案位置（`model/paths.rs`，`dirs`）：
+  - macOS：設定與操作記錄在 `~/Library/Application Support/pxcheck/`，快取在 `~/Library/Caches/pxcheck/`。
+  - Linux：`~/.config/pxcheck/`、`~/.local/share/pxcheck/`、`~/.cache/pxcheck/`（依 XDG 變數）。
+- 介面文字：「資源回收筒」在 macOS 要改成「垃圾桶」。改成依平台選翻譯 key，並以測試確認每個平台用到的 key 都有翻譯。
+- 字型維持系統預設，確認中文檔名正常顯示。
+
+**3. 打包與實機操作**
+- Windows：zip。release 版已不開主控台視窗（`windows_subsystem`），確認圖示與直接執行。
+- macOS：.app（Info.plist、執行檔架構）。不簽署時第一次開啟會被 Gatekeeper 擋下，需在 Finder 按右鍵「開啟」或執行 `xattr -dr com.apple.quarantine pxcheck.app`，要寫進說明。CI 只建 arm64，Intel Mac 需要另外建 x86_64 或 universal。
+- Linux：tar.gz 加上 .desktop 檔。
+- macOS 實機檢查清單：
+  - 視窗、中文檔名、系統字型正常，Retina 螢幕上清晰。
+  - Cmd+O 開啟選擇資料夾的對話框；F1 清單中的按鍵正確。
+  - 分析「桌面」「文件」「下載」中的資料夾時，macOS 會要求存取權限：允許後能分析，拒絕時顯示適當的錯誤。
+  - 縮圖、預覽、排序、相似度切換。
+  - 移到垃圾桶：文字是「垃圾桶」，檔案在垃圾桶中、可以在 Finder「放回原處」，pxcheck 不顯示復原按鈕。
+  - 移到 `_duplicates` 再復原，檔案都回到原處。
+  - 設定、快取、記錄寫到上面的位置；關閉後重新開啟同一資料夾明顯變快。
+- Linux 實機：Windows 開發機上有 WSL2 Ubuntu，可以透過 WSLg 開視窗；或在 macOS 上用 Linux 虛擬機。可能的問題：
+  - gpui 在 Linux 上用 wgpu，需要 Vulkan，WSLg 可能只有軟體繪製。
+  - 選擇資料夾的對話框可能需要 xdg-desktop-portal。開不起來時，可以在 settings.json 寫入 `last_folder`，改用「重新開啟上次的資料夾」進入流程。
+- Windows 實機：在 Windows 開發機上執行 CI 打包的 zip。M0～M4 用的 UI 自動化腳本（UI Automation 呼叫按鈕、座標點擊、按鍵、截圖）放在暫存資料夾，沒有放進 repo。
+- 測試圖片不在 repo 中：合成圖片用 `cargo run -p pxcheck-core --example make_samples -- <資料夾> [組數]` 產生，實際照片用自己的照片資料夾的複本。
+
 ## 6. 風險
 
 - GPUI 尚未 1.0，API 會變動：用 `=` 釘版本，升級時 gpui-kit 與 gpui 一起升。
