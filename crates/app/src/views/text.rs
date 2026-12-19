@@ -2,10 +2,13 @@
 
 use std::io;
 
-use pxcheck_core::{DisposeError, FailureKind, GroupKind, GroupMember, Progress, Sensitivity};
+use pxcheck_core::{
+    DisposeError, FailureKind, GroupKind, GroupMember, GroupOrder, Progress, RestoreError,
+    Sensitivity,
+};
 use rust_i18n::t;
 
-use crate::model::{GroupMarks, LogStatus, ScanError, ScanResults};
+use crate::model::{DisposalMethod, GroupMarks, LogStatus, ScanError, ScanResults};
 
 /// 常見的 I/O 錯誤使用自己的翻譯，不直接顯示作業系統的訊息，
 /// 因為那會跟著系統語言（例如日文 Windows 會顯示日文）。
@@ -18,6 +21,16 @@ pub fn scan_error(error: &ScanError) -> String {
             _ => t!("error.io", detail = err).into_owned(),
         },
     }
+}
+
+pub fn group_order(order: GroupOrder) -> String {
+    match order {
+        GroupOrder::Kind => t!("order.kind"),
+        GroupOrder::Reclaimable => t!("order.reclaimable"),
+        GroupOrder::Count => t!("order.count"),
+        GroupOrder::Path => t!("order.path"),
+    }
+    .into_owned()
 }
 
 pub fn failure_reason(kind: &FailureKind) -> String {
@@ -33,7 +46,45 @@ pub fn failure_reason(kind: &FailureKind) -> String {
     }
 }
 
-/// 沒有移到資源回收筒的原因。平台的錯誤說明可能是系統語言，只附在後面。
+/// 移走方式的名稱，用在選項上。
+pub fn disposal_method(method: DisposalMethod) -> String {
+    match method {
+        DisposalMethod::RecycleBin => t!("method.recycle_bin"),
+        DisposalMethod::DuplicatesFolder => t!("method.duplicates_folder"),
+    }
+    .into_owned()
+}
+
+/// 移走檔案的按鈕文字，例如「移到資源回收筒」。
+pub fn disposal_action(method: DisposalMethod) -> String {
+    match method {
+        DisposalMethod::RecycleBin => t!("method.recycle_bin_action"),
+        DisposalMethod::DuplicatesFolder => t!("method.duplicates_folder_action"),
+    }
+    .into_owned()
+}
+
+pub fn disposal_progress(method: DisposalMethod, done: usize, total: usize) -> String {
+    match method {
+        DisposalMethod::RecycleBin => t!("progress.disposing", done = done, total = total),
+        DisposalMethod::DuplicatesFolder => {
+            t!("progress.disposing_folder", done = done, total = total)
+        }
+    }
+    .into_owned()
+}
+
+/// 沒有放回原處的原因。
+pub fn restore_error(error: &RestoreError) -> String {
+    match error {
+        RestoreError::Occupied => t!("restore.occupied").into_owned(),
+        RestoreError::Missing => t!("restore.missing").into_owned(),
+        RestoreError::Unsupported => t!("restore.unsupported").into_owned(),
+        RestoreError::Failed(detail) => t!("restore.failed_detail", detail = detail).into_owned(),
+    }
+}
+
+/// 沒有移走的原因。平台的錯誤說明可能是系統語言，只附在後面。
 pub fn dispose_error(error: &DisposeError) -> String {
     match error {
         DisposeError::NotFound => t!("dispose.not_found").into_owned(),

@@ -110,6 +110,20 @@ impl PerceptualHash {
         self.bits
     }
 
+    /// 存放位元的字，供雜湊快取寫入檔案。
+    pub(crate) fn words(&self) -> &[u64] {
+        &self.words
+    }
+
+    /// 以 [`words`](Self::words) 的內容還原。字數必須等於 [`words_for`] 的結果。
+    pub(crate) fn from_words(bits: u32, words: Vec<u64>) -> Self {
+        debug_assert_eq!(words.len(), words_for(bits));
+        Self {
+            bits,
+            words: words.into_boxed_slice(),
+        }
+    }
+
     /// 兩個雜湊相差的位元數。
     ///
     /// 不同演算法（長度不同）的雜湊無法比較，視為完全不同，回傳較長者的位元數。
@@ -123,6 +137,11 @@ impl PerceptualHash {
             .map(|(a, b)| (a ^ b).count_ones())
             .sum()
     }
+}
+
+/// 存放 `bits` 個位元需要的 u64 字數。
+pub(crate) fn words_for(bits: u32) -> usize {
+    bits.div_ceil(64) as usize
 }
 
 /// 距離換算成相似度（0.0 ~ 1.0）。`bits` 是雜湊的位元數。

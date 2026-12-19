@@ -74,6 +74,14 @@ pub fn analyze_error(error: &Error) -> String {
     }
 }
 
+pub fn cache_load_error(path: &Path, error: &io::Error) -> String {
+    t!("error.cache_load", path = path.display(), detail = error).into_owned()
+}
+
+pub fn cache_save_error(path: &Path, error: &io::Error) -> String {
+    t!("error.cache_save", path = path.display(), detail = error).into_owned()
+}
+
 pub fn progress(progress: Progress) -> String {
     match progress {
         Progress::Scanning { found } => t!("progress.scanning", found = found).into_owned(),
@@ -119,6 +127,9 @@ pub fn analysis(root: &Path, options: &AnalyzeOptions, analysis: &Analysis) -> S
                 groups = analysis.groups.len()
             )
         );
+    }
+    if analysis.cached > 0 {
+        let _ = writeln!(out, "{}", t!("summary.cached", count = analysis.cached));
     }
 
     for (number, group) in analysis.groups.iter().enumerate() {

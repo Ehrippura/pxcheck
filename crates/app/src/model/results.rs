@@ -1,10 +1,10 @@
-//! 一次分析的結果，以及換門檻後的重新分組、移走檔案後的更新。
+//! 一次分析的結果，以及換門檻後的重新分組、換排序、移走檔案後的更新。
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use pxcheck_core::{Analysis, Failure, Group, ImageRecord};
+use pxcheck_core::{Analysis, Failure, Group, GroupOrder, ImageRecord, sort_groups};
 
 pub struct ScanResults {
     /// 分析的資料夾，顯示路徑時以此為起點。
@@ -15,18 +15,22 @@ pub struct ScanResults {
     failures: Vec<Failure>,
     hash_bits: u32,
     threshold: u32,
+    order: GroupOrder,
 }
 
 impl ScanResults {
-    pub fn new(root: PathBuf, analysis: Analysis) -> Self {
-        Self {
+    pub fn new(root: PathBuf, analysis: Analysis, order: GroupOrder) -> Self {
+        let mut results = Self {
             root,
             images: Arc::new(analysis.images),
-            groups: analysis.groups,
+            groups: Vec::new(),
             failures: analysis.failures,
             hash_bits: analysis.hash_bits,
             threshold: analysis.threshold,
-        }
+            order,
+        };
+        results.set_groups(analysis.groups, analysis.threshold);
+        results
     }
 
     pub fn images(&self) -> &Arc<Vec<ImageRecord>> {
@@ -53,10 +57,17 @@ impl ScanResults {
         self.threshold
     }
 
-    /// 換成以新門檻算出的群組。
-    pub fn set_groups(&mut self, groups: Vec<Group>, threshold: u32) {
+    /// 換成以新門檻算出的群組，依目前的排序方式排列。
+    pub fn set_groups(&mut self, mut groups: Vec<Group>, threshold: u32) {
+        sort_groups(&self.images, &mut groups, self.order);
         self.groups = groups;
         self.threshold = threshold;
+    }
+
+    /// 換排序方式。
+    pub fn set_order(&mut self, order: GroupOrder) {
+        self.order = order;
+        sort_groups(&self.images, &mut self.groups, order);
     }
 
     /// 移走部分檔案後，換成剩下的圖片與重新分組的結果。
@@ -138,6 +149,7 @@ mod tests {
             failures: Vec::new(),
             hash_bits: 64,
             threshold: 10,
+            order: GroupOrder::default(),
         }
     }
 

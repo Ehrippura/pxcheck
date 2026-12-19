@@ -13,11 +13,17 @@ use crate::formats::is_supported_image;
 pub struct ScanOptions {
     /// 是否包含子資料夾。
     pub recursive: bool,
+    /// 略過的資料夾（含其中的子資料夾），例如移走重複檔案的目的地。
+    /// 以完整路徑比對，需要與 `root` 用同樣的寫法組成（例如 `root.join("_duplicates")`）。
+    pub exclude: Vec<PathBuf>,
 }
 
 impl Default for ScanOptions {
     fn default() -> Self {
-        Self { recursive: true }
+        Self {
+            recursive: true,
+            exclude: Vec::new(),
+        }
     }
 }
 
@@ -54,7 +60,13 @@ pub fn scan(
     })?;
 
     let max_depth = if options.recursive { usize::MAX } else { 1 };
-    let walker = WalkDir::new(root).max_depth(max_depth).sort_by_file_name();
+    let walker = WalkDir::new(root)
+        .max_depth(max_depth)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_entry(|entry| {
+            !(entry.file_type().is_dir() && options.exclude.iter().any(|dir| entry.path() == dir))
+        });
 
     let mut result = ScanResult::default();
     for entry in walker {
@@ -140,7 +152,7 @@ mod tests {
     #[test]
     fn recursive_scan_finds_nested_images_sorted() {
         let dir = sample_tree();
-        let result = scan(dir.path(), &ScanOptions { recursive: true }, |_| true).unwrap();
+        let result = scan(dir.path(), &ScanOptions::default(), |_| true).unwrap();
         assert_eq!(
             names(&result, dir.path()),
             [
@@ -158,8 +170,26 @@ mod tests {
     #[test]
     fn top_level_scan_skips_subfolders() {
         let dir = sample_tree();
-        let result = scan(dir.path(), &ScanOptions { recursive: false }, |_| true).unwrap();
+        let options = ScanOptions {
+            recursive: false,
+            ..ScanOptions::default()
+        };
+        let result = scan(dir.path(), &options, |_| true).unwrap();
         assert_eq!(names(&result, dir.path()), ["一.jpg", "二.PNG"]);
+    }
+
+    #[test]
+    fn skips_excluded_folders() {
+        let dir = sample_tree();
+        let options = ScanOptions {
+            exclude: vec![dir.path().join("子資料夾").join("更深")],
+            ..ScanOptions::default()
+        };
+        let result = scan(dir.path(), &options, |_| true).unwrap();
+        assert_eq!(
+            names(&result, dir.path()),
+            ["一.jpg", "二.PNG", "子資料夾/三.jpg"]
+        );
     }
 
     #[test]

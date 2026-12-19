@@ -129,8 +129,8 @@ impl Thumbnails {
     }
 }
 
-/// GPUI 的影像使用 BGRA 排列。
-fn to_render_image(mut image: RgbaImage) -> RenderImage {
+/// 轉成 GPUI 的影像（BGRA 排列）。
+pub(super) fn to_render_image(mut image: RgbaImage) -> RenderImage {
     for pixel in image.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }

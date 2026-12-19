@@ -7,6 +7,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
 
+use crate::keymap::{self, ToggleDelete, ToggleKeep, TogglePreview};
 use crate::model::{Mark, Scan, Thumbnail};
 
 pub const CARD_WIDTH: f32 = 240.;
@@ -23,11 +24,17 @@ pub enum CardRole {
 }
 
 /// 群組中的一張圖：縮圖、與建議保留那張的關係、檔名、所在資料夾、尺寸與大小，
-/// 以及保留／刪除、開啟檔案、顯示檔案位置的按鈕。雙擊縮圖以系統預設程式開啟。
+/// 以及保留／刪除、預覽、開啟檔案、顯示檔案位置的按鈕。
+///
+/// 目前的圖片（鍵盤操作的對象）外面多一圈框線；按卡片的任何地方會讓它成為目前的圖片。
+/// 雙擊縮圖開啟預覽。
 #[derive(IntoElement)]
 pub struct ImageCard {
     /// 圖片在分析結果中的索引，用來區分各卡片的元件。
     pub id: usize,
+    /// 在群組中的位置。
+    pub position: usize,
+    pub current: bool,
     pub path: PathBuf,
     pub role: CardRole,
     pub relation: String,
@@ -66,7 +73,8 @@ impl RenderOnce for ImageCard {
             }
         };
 
-        let open_path = self.path.clone();
+        let preview_scan = self.scan.clone();
+        let position = self.position;
         let thumbnail = div()
             .id(("thumbnail", self.id))
             .w_full()
@@ -78,12 +86,15 @@ impl RenderOnce for ImageCard {
             .when(deleting, |this| this.opacity(DELETE_OPACITY))
             .on_click(move |event, _, cx| {
                 if event.click_count() == 2 {
-                    cx.open_with_system(&open_path);
+                    preview_scan.update(cx, |scan, cx| {
+                        scan.set_current_member(position, cx);
+                        scan.open_preview(cx);
+                    });
                 }
             })
             .child(preview);
 
-        v_flex()
+        let card = v_flex()
             .w(px(CARD_WIDTH))
             .border_2()
             .border_color(border)
@@ -115,13 +126,41 @@ impl RenderOnce for ImageCard {
                             .text_color(theme.muted_foreground)
                             .child(self.details),
                     )
-                    .child(actions(self.id, self.path, self.mark, self.scan)),
-            )
+                    .child(actions(
+                        self.id,
+                        self.position,
+                        self.path,
+                        self.mark,
+                        self.scan.clone(),
+                    )),
+            );
+
+        // 外圈的框線一直都在（不是目前的圖片時透明），切換時卡片不會跳動
+        let scan = self.scan;
+        div()
+            .p(px(2.))
+            .border_2()
+            .rounded_lg()
+            .border_color(if self.current {
+                theme.ring
+            } else {
+                transparent_black()
+            })
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                scan.update(cx, |scan, cx| scan.set_current_member(position, cx))
+            })
+            .child(card)
     }
 }
 
-/// 保留／刪除（再按一次取消），以及開啟檔案、顯示檔案位置。
-fn actions(id: usize, path: PathBuf, mark: Option<Mark>, scan: Entity<Scan>) -> impl IntoElement {
+/// 保留／刪除（再按一次取消），以及預覽、開啟檔案、顯示檔案位置。
+fn actions(
+    id: usize,
+    position: usize,
+    path: PathBuf,
+    mark: Option<Mark>,
+    scan: Entity<Scan>,
+) -> impl IntoElement {
     let toggle = |option: Mark| {
         let (scan, path) = (scan.clone(), path.clone());
         move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
@@ -133,6 +172,11 @@ fn actions(id: usize, path: PathBuf, mark: Option<Mark>, scan: Entity<Scan>) -> 
     let keep = Button::new(("keep", id))
         .small()
         .label(t!("mark.keep").into_owned())
+        .tooltip_with_action(
+            t!("shortcuts.toggle_keep").into_owned(),
+            &ToggleKeep,
+            Some(keymap::CONTEXT),
+        )
         .map(|button| {
             if mark == Some(Mark::Keep) {
                 button.success()
@@ -144,6 +188,11 @@ fn actions(id: usize, path: PathBuf, mark: Option<Mark>, scan: Entity<Scan>) -> 
     let delete = Button::new(("delete", id))
         .small()
         .label(t!("mark.delete").into_owned())
+        .tooltip_with_action(
+            t!("shortcuts.toggle_delete").into_owned(),
+            &ToggleDelete,
+            Some(keymap::CONTEXT),
+        )
         .map(|button| {
             if mark == Some(Mark::Delete) {
                 button.danger()
@@ -153,6 +202,21 @@ fn actions(id: usize, path: PathBuf, mark: Option<Mark>, scan: Entity<Scan>) -> 
         })
         .on_click(toggle(Mark::Delete));
 
+    let preview = Button::new(("preview", id))
+        .ghost()
+        .small()
+        .icon(IconName::Maximize)
+        .tooltip_with_action(
+            t!("card.preview").into_owned(),
+            &TogglePreview,
+            Some(keymap::CONTEXT),
+        )
+        .on_click(move |_, _, cx| {
+            scan.update(cx, |scan, cx| {
+                scan.set_current_member(position, cx);
+                scan.open_preview(cx);
+            })
+        });
     let open_path = path.clone();
     let open = Button::new(("open", id))
         .ghost()
@@ -173,6 +237,7 @@ fn actions(id: usize, path: PathBuf, mark: Option<Mark>, scan: Entity<Scan>) -> 
         .child(keep)
         .child(delete)
         .child(div().flex_1())
+        .child(preview)
         .child(open)
         .child(reveal)
 }

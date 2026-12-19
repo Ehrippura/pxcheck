@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use rayon::prelude::*;
 
+use crate::cache::HashCache;
 use crate::content_hash::ContentHash;
 use crate::decode::decode;
 use crate::error::{Error, Failure, FailureKind};
@@ -47,6 +48,8 @@ pub struct Analysis {
     pub groups: Vec<Group>,
     /// 無法讀取或解碼的檔案。
     pub failures: Vec<Failure>,
+    /// 其中有幾張圖片沿用雜湊快取的結果，沒有重新讀檔。
+    pub cached: usize,
 }
 
 impl Analysis {
@@ -59,12 +62,15 @@ impl Analysis {
 /// 分析資料夾中的重複與相似圖片。
 ///
 /// - `hasher` 是感知雜湊演算法，通常用 [`crate::perceptual::default_hasher`]。
+/// - `cache` 是同一個演算法的雜湊快取：大小與修改時間沒變的檔案沿用快取的結果，
+///   分析完成後以這次的結果更新快取（取消時不更新）。由呼叫端負責讀取與儲存。
 /// - `cancel` 設為 `true` 後會盡快停止並回傳 [`Error::Cancelled`]。
 /// - 讀檔與解碼以 rayon 平行處理；同時處理的張數等於執行緒數。
 pub fn analyze(
     root: &Path,
     options: &AnalyzeOptions,
     hasher: &dyn PerceptualHasher,
+    cache: Option<&mut HashCache>,
     cancel: &AtomicBool,
     progress: &(dyn Fn(Progress) + Sync),
 ) -> Result<Analysis, Error> {
@@ -83,6 +89,7 @@ pub fn analyze(
     let done = AtomicUsize::new(0);
     progress(Progress::Hashing { done: 0, total });
 
+    let reusable = cache.as_deref();
     let processed: Vec<Processed> = scanned
         .files
         .into_par_iter()
@@ -90,7 +97,13 @@ pub fn analyze(
             if is_cancelled() {
                 return Processed::Skipped;
             }
-            let processed = process(hasher, file);
+            let processed = match reusable {
+                Some(cache) => match cache.lookup(file) {
+                    Ok(record) => Processed::Cached(record),
+                    Err(file) => process(hasher, file),
+                },
+                None => process(hasher, file),
+            };
             let done = done.fetch_add(1, Ordering::Relaxed) + 1;
             progress(Progress::Hashing { done, total });
             processed
@@ -107,12 +120,17 @@ pub fn analyze(
         images: Vec::with_capacity(processed.len()),
         groups: Vec::new(),
         failures: scanned.failures,
+        cached: 0,
     };
     for item in processed {
         match item {
             Processed::Image(record, failure) => {
                 analysis.images.push(record);
                 analysis.failures.extend(failure);
+            }
+            Processed::Cached(record) => {
+                analysis.images.push(record);
+                analysis.cached += 1;
             }
             Processed::Unreadable(failure) => analysis.failures.push(failure),
             Processed::Skipped => {}
@@ -125,6 +143,9 @@ pub fn analyze(
         return Err(Error::Cancelled);
     }
 
+    if let Some(cache) = cache {
+        cache.update(root, options.scan.recursive, &analysis.images);
+    }
     analysis.failures.sort_by(|a, b| a.path.cmp(&b.path));
     Ok(analysis)
 }
@@ -132,6 +153,8 @@ pub fn analyze(
 enum Processed {
     /// 讀取成功；無法解碼時附上解碼失敗的原因。
     Image(ImageRecord, Option<Failure>),
+    /// 沿用雜湊快取的結果。
+    Cached(ImageRecord),
     Unreadable(Failure),
     Skipped,
 }

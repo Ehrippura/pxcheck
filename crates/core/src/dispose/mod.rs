@@ -1,16 +1,25 @@
-//! 移走使用者標記刪除的檔案。
+//! 移走使用者標記刪除的檔案，以及把移走的檔案放回原處。
 //!
-//! 移走的方式以 [`Disposer`] trait 抽象，目前的實作是 [`RecycleBin`]。
-//! 要加入其他方式（例如移到指定資料夾）時，實作這個 trait 即可。
+//! 移走的方式以 [`Disposer`] trait 抽象，實作有 [`RecycleBin`]（資源回收筒）與
+//! [`MoveToFolder`]（移到指定資料夾）。
 //!
 //! 移走每個檔案之前都會先確認：
 //! - 檔案還在，大小與修改時間和分析時相同（分析後被修改過的檔案不處理）。
 //! - 同一組中要保留的檔案至少還有一個存在，避免連最後一份都移走。
+//!
+//! 放回原處時不覆蓋：原本的位置已經有檔案時略過。
+
+mod move_to_folder;
+mod recycle_bin;
+
+pub use move_to_folder::MoveToFolder;
+pub use recycle_bin::RecycleBin;
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::SystemTime;
 
 use crate::action_log::ActionLog;
 use crate::scan::ImageFile;
@@ -20,27 +29,40 @@ pub trait Disposer: Send + Sync {
     /// 寫入操作記錄的識別名稱，例如 `recycle-bin`。
     fn id(&self) -> &'static str;
 
-    /// 移走一個檔案。失敗時回傳平台的錯誤說明，只寫入記錄、不直接顯示。
-    fn dispose(&self, path: &Path) -> Result<(), String>;
+    /// 移走一個檔案，回傳移到的位置（不知道時為 `None`，例如資源回收筒）。
+    /// 失敗時回傳平台的錯誤說明，只寫入記錄、不直接顯示。
+    fn dispose(&self, path: &Path) -> Result<Option<PathBuf>, String>;
+
+    /// 把以 [`dispose`](Self::dispose) 移走的檔案放回原處，結果與 `moved` 依序對應。
+    fn restore(&self, moved: &[Moved]) -> Vec<Result<(), RestoreError>>;
 }
 
-/// 移到作業系統的資源回收筒（macOS 為垃圾桶，Linux 為 freedesktop 的 Trash）。
-///
-/// 在 Windows 上只會回收，不會永久刪除：無法回收的檔案（例如網路磁碟上的）
-/// 會回傳錯誤並留在原處。
-///
-/// 在 Windows 上會以 STA 模式初始化呼叫執行緒的 COM，因此要在自己建立的執行緒上呼叫，
-/// 不要在執行緒池（例如 rayon 或 GUI 框架的背景工作）中呼叫。
-pub struct RecycleBin;
+/// 已移走的檔案，放回原處時使用。
+#[derive(Clone, Debug)]
+pub struct Moved {
+    /// 分析時的檔案資訊；路徑是原本的位置。
+    pub file: ImageFile,
+    /// 移到的位置，不知道時為 `None`。
+    pub destination: Option<PathBuf>,
+    /// 移走的時間。
+    pub at: SystemTime,
+}
 
-impl Disposer for RecycleBin {
-    fn id(&self) -> &'static str {
-        "recycle-bin"
-    }
-
-    fn dispose(&self, path: &Path) -> Result<(), String> {
-        trash::delete(path).map_err(|err| err.to_string())
-    }
+/// 單一檔案沒有放回原處的原因。
+#[derive(Clone, Debug, thiserror::Error)]
+pub enum RestoreError {
+    /// 原本的位置已經有檔案，不覆蓋。
+    #[error("a file already exists at the original location")]
+    Occupied,
+    /// 找不到移走的檔案（例如已從資源回收筒清除，或被移到別處）。
+    #[error("the moved file is gone")]
+    Missing,
+    /// 這個平台不支援（macOS 無法從垃圾桶還原）。
+    #[error("not supported on this platform")]
+    Unsupported,
+    /// 搬移失敗，附上平台的錯誤說明。
+    #[error("{0}")]
+    Failed(String),
 }
 
 /// 一個要移走的檔案。
@@ -75,9 +97,19 @@ pub enum DisposeError {
 /// [`dispose_all`] 的結果。
 #[derive(Debug)]
 pub struct DisposalReport {
-    /// 與傳入的檔案依序對應；取消時只包含已處理的檔案。
-    pub results: Vec<Result<(), DisposeError>>,
+    /// 與傳入的檔案依序對應；取消時只包含已處理的檔案。成功時是移到的位置（知道時）。
+    pub results: Vec<Result<Option<PathBuf>, DisposeError>>,
+    /// 移走的檔案，可以用 [`restore_all`] 放回原處。
+    pub moved: Vec<Moved>,
     /// 寫入操作記錄失敗時的錯誤。記錄失敗不會中止處理。
+    pub log_error: Option<io::Error>,
+}
+
+/// [`restore_all`] 的結果。
+#[derive(Debug)]
+pub struct RestoreReport {
+    /// 與傳入的檔案依序對應。
+    pub results: Vec<Result<(), RestoreError>>,
     pub log_error: Option<io::Error>,
 }
 
@@ -92,6 +124,7 @@ pub fn dispose_all(
     progress: &dyn Fn(usize),
 ) -> DisposalReport {
     let mut results = Vec::with_capacity(items.len());
+    let mut moved = Vec::new();
     let mut log_error = None;
 
     for item in items {
@@ -99,6 +132,13 @@ pub fn dispose_all(
             break;
         }
         let result = dispose(item, disposer);
+        if let Ok(destination) = &result {
+            moved.push(Moved {
+                file: item.file.clone(),
+                destination: destination.clone(),
+                at: SystemTime::now(),
+            });
+        }
         if let Some(log) = log.as_deref_mut()
             && log_error.is_none()
             && let Err(err) = log.record(disposer.id(), &item.file, &result)
@@ -109,15 +149,42 @@ pub fn dispose_all(
         progress(results.len());
     }
 
-    DisposalReport { results, log_error }
+    DisposalReport {
+        results,
+        moved,
+        log_error,
+    }
 }
 
 /// 確認後移走一個檔案。
-pub fn dispose(item: &DisposalItem, disposer: &dyn Disposer) -> Result<(), DisposeError> {
+pub fn dispose(
+    item: &DisposalItem,
+    disposer: &dyn Disposer,
+) -> Result<Option<PathBuf>, DisposeError> {
     check(item)?;
     disposer
         .dispose(&item.file.path)
         .map_err(DisposeError::Failed)
+}
+
+/// 把移走的檔案放回原處，每個檔案寫一行操作記錄。`disposer` 要和移走時的相同。
+pub fn restore_all(
+    moved: &[Moved],
+    disposer: &dyn Disposer,
+    log: Option<&mut ActionLog>,
+) -> RestoreReport {
+    let results = disposer.restore(moved);
+    debug_assert_eq!(results.len(), moved.len());
+    let mut log_error = None;
+    if let Some(log) = log {
+        for (file, result) in moved.iter().zip(&results) {
+            if let Err(err) = log.record_restore(disposer.id(), file, result) {
+                log_error = Some(err);
+                break;
+            }
+        }
+    }
+    RestoreReport { results, log_error }
 }
 
 fn check(item: &DisposalItem) -> Result<(), DisposeError> {
@@ -151,10 +218,17 @@ mod tests {
             "fake"
         }
 
-        fn dispose(&self, path: &Path) -> Result<(), String> {
+        fn dispose(&self, path: &Path) -> Result<Option<PathBuf>, String> {
             fs::remove_file(path).map_err(|err| err.to_string())?;
             self.disposed.lock().unwrap().push(path.to_path_buf());
-            Ok(())
+            Ok(None)
+        }
+
+        fn restore(&self, moved: &[Moved]) -> Vec<Result<(), RestoreError>> {
+            moved
+                .iter()
+                .map(|_| Err(RestoreError::Unsupported))
+                .collect()
         }
     }
 
@@ -266,6 +340,8 @@ mod tests {
 
         assert_eq!(report.results.len(), 2);
         assert!(report.results.iter().all(Result::is_ok));
+        assert_eq!(report.moved.len(), 2);
+        assert_eq!(report.moved[1].file.path, items[1].file.path);
         assert!(report.log_error.is_none());
         assert_eq!(*reported.lock().unwrap(), vec![1, 2]);
         assert!(items[2].file.path.exists());
@@ -280,8 +356,8 @@ mod tests {
         assert!(lines[0].ends_with("a.jpg"));
     }
 
-    /// 會把一個暫存檔移到系統的資源回收筒再還原。會動到使用者的資源回收筒，
-    /// 預設不執行：`cargo test -p pxcheck-core -- --ignored recycle_bin`
+    /// 會把一個暫存檔移到系統的資源回收筒，確認在其中，再以 [`restore_all`] 還原。
+    /// 會動到使用者的資源回收筒，預設不執行：`cargo test -p pxcheck-core -- --ignored recycle_bin`
     #[cfg(any(windows, all(unix, not(target_os = "macos"))))]
     #[test]
     #[ignore]
@@ -291,28 +367,32 @@ mod tests {
         let file = write(dir.path(), &name, b"pxcheck recycle bin test");
         let original = fs::canonicalize(&file.path).unwrap();
 
-        dispose(
-            &DisposalItem {
-                file: file.clone(),
-                keep: Vec::new(),
-            },
+        let item = DisposalItem {
+            file: file.clone(),
+            keep: Vec::new(),
+        };
+        let report = dispose_all(
+            std::slice::from_ref(&item),
             &RecycleBin,
-        )
-        .unwrap();
+            None,
+            &AtomicBool::new(false),
+            &|_| {},
+        );
+        assert!(report.results[0].is_ok());
         assert!(!file.path.exists());
 
-        let item = trash::os_limited::list()
+        let in_bin = trash::os_limited::list()
             .unwrap()
             .into_iter()
             .find(|item| item.name == name.as_str())
             .expect("the file is in the recycle bin");
-        let in_bin = item.original_path();
         assert_eq!(
-            fs::canonicalize(in_bin.parent().unwrap()).unwrap(),
+            fs::canonicalize(in_bin.original_parent).unwrap(),
             original.parent().unwrap()
         );
 
-        trash::os_limited::restore_all([item]).unwrap();
+        let restored = restore_all(&report.moved, &RecycleBin, None);
+        assert!(restored.results[0].is_ok(), "{:?}", restored.results);
         assert_eq!(fs::read(&file.path).unwrap(), b"pxcheck recycle bin test");
     }
 }

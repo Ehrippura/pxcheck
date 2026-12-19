@@ -4,10 +4,12 @@ mod args;
 mod progress;
 mod report;
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
 use args::{Command, Resolved};
+use pxcheck_core::{HashCache, PerceptualHasher};
 
 // 文字放在 locales/cli.yml
 rust_i18n::i18n!("locales", fallback = "zh-TW");
@@ -34,6 +36,7 @@ fn main() -> ExitCode {
         folder,
         options,
         hasher,
+        cache: cache_path,
     } = match args.resolve() {
         Ok(resolved) => resolved,
         Err(error) => {
@@ -42,15 +45,26 @@ fn main() -> ExitCode {
         }
     };
 
+    let mut cache = cache_path
+        .as_deref()
+        .and_then(|path| load_cache(path, hasher.as_ref()));
+
     let progress = progress::ProgressLine::new();
     let result = pxcheck_core::analyze(
         &folder,
         &options,
         hasher.as_ref(),
+        cache.as_mut(),
         &AtomicBool::new(false),
         &|event| progress.update(event),
     );
     progress.finish();
+
+    if let (Some(cache), Some(path), Ok(_)) = (&cache, &cache_path, &result)
+        && let Err(error) = cache.save(path)
+    {
+        eprintln!("{}", report::cache_save_error(path, &error));
+    }
 
     match result {
         Ok(analysis) => {
@@ -60,6 +74,17 @@ fn main() -> ExitCode {
         Err(error) => {
             eprintln!("{}", report::analyze_error(&error));
             ExitCode::FAILURE
+        }
+    }
+}
+
+/// 讀取快取檔；無法讀取時提示，這次不使用快取。
+fn load_cache(path: &Path, hasher: &dyn PerceptualHasher) -> Option<HashCache> {
+    match HashCache::load(path, hasher) {
+        Ok(cache) => Some(cache),
+        Err(error) => {
+            eprintln!("{}", report::cache_load_error(path, &error));
+            None
         }
     }
 }

@@ -38,6 +38,37 @@ impl Group {
     pub fn keep(&self) -> usize {
         self.members[0].index
     }
+
+    /// 只保留建議的那張時可以釋放的空間：其餘成員的檔案大小總和。
+    pub fn reclaimable(&self, images: &[ImageRecord]) -> u64 {
+        self.members[1..]
+            .iter()
+            .map(|member| images[member.index].file.size)
+            .sum()
+    }
+}
+
+/// 群組的排列方式。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum GroupOrder {
+    /// 完全相同的在前，成員多的在前（[`find_groups`] 的順序）。
+    #[default]
+    Kind,
+    /// 可以釋放的空間大的在前，見 [`Group::reclaimable`]。
+    Reclaimable,
+    /// 成員多的在前。
+    Count,
+    /// 依建議保留那張的路徑。
+    Path,
+}
+
+impl GroupOrder {
+    pub const ALL: [GroupOrder; 4] = [
+        GroupOrder::Kind,
+        GroupOrder::Reclaimable,
+        GroupOrder::Count,
+        GroupOrder::Path,
+    ];
 }
 
 /// 分組。
@@ -75,8 +106,26 @@ pub fn find_groups(images: &[ImageRecord], threshold: u32) -> Vec<Group> {
         .filter(|members| members.len() > 1)
         .map(|members| build_group(images, members))
         .collect();
-    groups.sort_by(|a, b| compare_groups(images, a, b));
+    sort_groups(images, &mut groups, GroupOrder::Kind);
     groups
+}
+
+/// 依 `order` 重新排列群組。其他條件都相同時依建議保留那張的路徑。
+pub fn sort_groups(images: &[ImageRecord], groups: &mut [Group], order: GroupOrder) {
+    let path = |group: &Group| &images[group.keep()].file.path;
+    match order {
+        GroupOrder::Kind => groups.sort_by(|a, b| compare_groups(images, a, b)),
+        GroupOrder::Reclaimable => groups
+            .sort_by_cached_key(|group| (Reverse(group.reclaimable(images)), path(group).clone())),
+        GroupOrder::Count => groups.sort_by_cached_key(|group| {
+            (
+                Reverse(group.members.len()),
+                Reverse(group.reclaimable(images)),
+                path(group).clone(),
+            )
+        }),
+        GroupOrder::Path => groups.sort_by(|a, b| path(a).cmp(path(b))),
+    }
 }
 
 /// 兩兩比對感知雜湊，回傳距離不超過門檻的配對。
@@ -334,5 +383,45 @@ mod tests {
         assert_eq!(groups.len(), 2);
         assert_eq!(groups[0].kind, GroupKind::Identical);
         assert_eq!(groups[1].kind, GroupKind::Similar);
+    }
+
+    #[test]
+    fn sorts_by_each_order() {
+        let sized = |name: &str, hash: u64, content: &[u8], size: u64| {
+            let mut image = record(name, Some(hash), content, (10, 10));
+            image.file.size = size;
+            image
+        };
+        // a：完全相同 2 張，可釋放 100
+        // b：相似 3 張，可釋放 2 + 2
+        // c：相似 2 張，可釋放 500
+        let images = vec![
+            sized("a1.jpg", 0x0000_0000_0000_0000, b"a", 100),
+            sized("a2.jpg", 0x0000_0000_0000_0000, b"a", 100),
+            sized("b1.jpg", 0x0000_FFFF_0000_0000, b"b1", 3),
+            sized("b2.jpg", 0x0000_FFFF_0000_0001, b"b2", 2),
+            sized("b3.jpg", 0x0000_FFFF_0000_0003, b"b3", 2),
+            sized("c1.jpg", 0xFFFF_FFFF_FFFF_0000, b"c1", 600),
+            sized("c2.jpg", 0xFFFF_FFFF_FFFF_0001, b"c2", 500),
+        ];
+        let mut groups = find_groups(&images, 2);
+        let order = |groups: &[Group]| -> Vec<String> {
+            groups
+                .iter()
+                .map(|group| images[group.keep()].file.path.display().to_string())
+                .collect()
+        };
+        assert_eq!(order(&groups), ["a1.jpg", "b1.jpg", "c1.jpg"]);
+        assert_eq!(groups[2].reclaimable(&images), 500);
+
+        sort_groups(&images, &mut groups, GroupOrder::Reclaimable);
+        assert_eq!(order(&groups), ["c1.jpg", "a1.jpg", "b1.jpg"]);
+        sort_groups(&images, &mut groups, GroupOrder::Count);
+        assert_eq!(order(&groups), ["b1.jpg", "c1.jpg", "a1.jpg"]);
+        sort_groups(&images, &mut groups, GroupOrder::Path);
+        assert_eq!(order(&groups), ["a1.jpg", "b1.jpg", "c1.jpg"]);
+        sort_groups(&images, &mut groups, GroupOrder::Reclaimable);
+        sort_groups(&images, &mut groups, GroupOrder::Kind);
+        assert_eq!(order(&groups), ["a1.jpg", "b1.jpg", "c1.jpg"]);
     }
 }

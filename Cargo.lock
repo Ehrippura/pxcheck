@@ -5210,6 +5210,9 @@ dependencies = [
  "image",
  "pxcheck-core",
  "rust-i18n",
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

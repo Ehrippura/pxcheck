@@ -1,17 +1,20 @@
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::scroll::ScrollableElement as _;
+use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use pxcheck_core::Group;
 use rust_i18n::t;
 
+use crate::keymap::{self, KeepAll, KeepSuggested};
 use crate::model::{GroupAction, Scan};
 
 use super::image_card::{CardRole, ImageCard};
 use super::text;
 
 /// 右側內容區：選取的群組中每張圖的卡片，以及對整組的操作。
+///
+/// 卡片直接放在捲動區域中，`scroll` 才能捲到目前的圖片（由主畫面控制）。
 #[derive(IntoElement)]
 pub struct GroupDetail {
     index: usize,
@@ -19,17 +22,25 @@ pub struct GroupDetail {
     marked: bool,
     cards: Vec<ImageCard>,
     scan: Entity<Scan>,
+    scroll: ScrollHandle,
 }
 
 impl GroupDetail {
     /// `index` 是群組在清單中的位置（從 0 開始）。
-    pub fn new(index: usize, group: &Group, scan: Entity<Scan>, cx: &App) -> Self {
+    pub fn new(
+        index: usize,
+        group: &Group,
+        scan: Entity<Scan>,
+        scroll: ScrollHandle,
+        cx: &App,
+    ) -> Self {
         let state = scan.read(cx);
         let results = state
             .results()
             .expect("group detail is only shown with results");
         let thumbnails = state.thumbnails().read(cx);
         let marks = state.marks();
+        let current = state.current_member();
 
         let header = t!(
             "group.header",
@@ -62,6 +73,8 @@ impl GroupDetail {
 
                 ImageCard {
                     id: member.index,
+                    position,
+                    current: position == current,
                     path: path.clone(),
                     role,
                     relation: text::member_relation(member, is_keep, results),
@@ -84,6 +97,7 @@ impl GroupDetail {
             marked: !marks.group_marks(group, results).is_untouched(),
             cards,
             scan: scan.clone(),
+            scroll,
         }
     }
 }
@@ -131,7 +145,11 @@ impl RenderOnce for GroupDetail {
                     GroupAction::KeepAll,
                 )
                 .outline()
-                .tooltip(t!("group.keep_all_tip").into_owned()),
+                .tooltip_with_action(
+                    t!("group.keep_all_tip").into_owned(),
+                    &KeepAll,
+                    Some(keymap::CONTEXT),
+                ),
             )
             .child(
                 action(
@@ -140,18 +158,33 @@ impl RenderOnce for GroupDetail {
                     GroupAction::KeepSuggested,
                 )
                 .primary()
-                .tooltip(t!("group.keep_suggested_tip").into_owned()),
+                .tooltip_with_action(
+                    t!("group.keep_suggested_tip").into_owned(),
+                    &KeepSuggested,
+                    Some(keymap::CONTEXT),
+                ),
             );
 
         v_flex().flex_1().min_w_0().h_full().child(header).child(
-            div().flex_1().min_h_0().overflow_hidden().child(
-                v_flex()
-                    .size_full()
-                    // 每個群組各自的捲動位置，切換群組時從頂端開始
-                    .id(("group-detail", self.index))
-                    .overflow_y_scrollbar()
-                    .child(div().p_4().flex().flex_wrap().gap_4().children(self.cards)),
-            ),
+            // 捲軸以絕對位置疊在右側，容器需要是 relative
+            div()
+                .flex_1()
+                .min_h_0()
+                .relative()
+                .child(
+                    div()
+                        .id("group-cards")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&self.scroll)
+                        .p_4()
+                        .flex()
+                        .flex_wrap()
+                        .content_start()
+                        .gap_4()
+                        .children(self.cards),
+                )
+                .child(Scrollbar::vertical(&self.scroll)),
         )
     }
 }

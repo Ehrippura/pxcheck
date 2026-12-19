@@ -30,6 +30,7 @@ fn run(dir: &Path, hasher: &dyn PerceptualHasher) -> Analysis {
         dir,
         &AnalyzeOptions::default(),
         hasher,
+        None,
         &AtomicBool::new(false),
         &|_| {},
     )
@@ -220,6 +221,7 @@ fn explicit_threshold_overrides_hasher_default() {
         dir.path(),
         &options,
         hasher.as_ref(),
+        None,
         &AtomicBool::new(false),
         &|_| {},
     )
@@ -242,6 +244,7 @@ fn reports_progress_and_can_cancel() {
         dir.path(),
         &AnalyzeOptions::default(),
         hasher.as_ref(),
+        None,
         &AtomicBool::new(false),
         &|progress| events.lock().unwrap().push(progress),
     )
@@ -256,6 +259,7 @@ fn reports_progress_and_can_cancel() {
         dir.path(),
         &AnalyzeOptions::default(),
         hasher.as_ref(),
+        None,
         &AtomicBool::new(true),
         &|_| {},
     )

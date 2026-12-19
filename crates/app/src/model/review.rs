@@ -189,7 +189,7 @@ impl Marks {
 
 #[cfg(test)]
 mod tests {
-    use pxcheck_core::{Analysis, ContentHash, GroupMember, ImageFile, ImageRecord};
+    use pxcheck_core::{Analysis, ContentHash, GroupMember, GroupOrder, ImageFile, ImageRecord};
 
     use super::*;
 
@@ -235,7 +235,9 @@ mod tests {
                     group(GroupKind::Similar, &[2, 3, 4]),
                 ],
                 failures: Vec::new(),
+                cached: 0,
             },
+            GroupOrder::Kind,
         )
     }
 

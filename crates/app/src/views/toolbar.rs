@@ -8,6 +8,7 @@ use pxcheck_core::Sensitivity;
 use rust_i18n::t;
 
 use crate::commands;
+use crate::keymap::{self, Cancel, PickFolder, Rescan};
 use crate::model::Scan;
 
 use super::text;
@@ -42,6 +43,11 @@ impl RenderOnce for Toolbar {
         let pick_button = Button::new("pick-folder")
             .primary()
             .label(t!("toolbar.pick_folder").into_owned())
+            .tooltip_with_action(
+                t!("shortcuts.pick_folder").into_owned(),
+                &PickFolder,
+                Some(keymap::CONTEXT),
+            )
             .disabled(busy)
             .on_click(move |_, _, cx| commands::pick_folder(scan.clone(), cx));
 
@@ -76,10 +82,20 @@ impl RenderOnce for Toolbar {
         let action = if busy {
             Button::new("cancel")
                 .label(t!("toolbar.cancel").into_owned())
+                .tooltip_with_action(
+                    t!("toolbar.cancel").into_owned(),
+                    &Cancel,
+                    Some(keymap::CONTEXT),
+                )
                 .on_click(move |_, _, cx| scan.update(cx, |scan, cx| scan.cancel(cx)))
         } else {
             Button::new("rescan")
                 .label(t!("toolbar.rescan").into_owned())
+                .tooltip_with_action(
+                    t!("shortcuts.rescan").into_owned(),
+                    &Rescan,
+                    Some(keymap::CONTEXT),
+                )
                 .disabled(!has_folder)
                 .on_click(move |_, _, cx| scan.update(cx, |scan, cx| scan.rescan(cx)))
         };

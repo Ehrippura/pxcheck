@@ -1,9 +1,11 @@
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::scroll::Scrollbar;
 use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
-use pxcheck_core::GroupKind;
+use pxcheck_core::{GroupKind, GroupOrder};
 use rust_i18n::t;
 
 use crate::model::{Scan, Selection};
@@ -13,7 +15,7 @@ use super::text;
 const ROW_HEIGHT: f32 = 56.;
 pub const LIST_WIDTH: f32 = 300.;
 
-/// 左側的群組清單：上方是處理進度與一鍵處理完全相同的群組，下方是各組。
+/// 左側的群組清單：上方是處理進度、一鍵處理完全相同的群組與排序方式，下方是各組。
 /// 只繪製看得到的列，群組很多時也不會變慢。`uniform_list` 本身不畫捲軸，
 /// 另外疊上 gpui-component 的 `Scrollbar`。
 #[derive(IntoElement)]
@@ -36,6 +38,7 @@ impl RenderOnce for GroupList {
             let (touched, identical_untouched) = state.marks().progress(results);
             (results.groups().len(), touched, identical_untouched)
         });
+        let order = state.order();
 
         let scan = self.scan.clone();
         let header = h_flex()
@@ -65,7 +68,8 @@ impl RenderOnce for GroupList {
                             scan.update(cx, |scan, cx| scan.resolve_identical(cx))
                         }),
                 )
-            });
+            })
+            .child(order_menu(self.scan.clone(), order));
 
         let scan = self.scan.clone();
         let rows = uniform_list("groups", count, move |range, _, cx| {
@@ -178,4 +182,28 @@ impl RenderOnce for GroupList {
                     .child(Scrollbar::vertical(&self.scroll)),
             )
     }
+}
+
+/// 選擇排序方式的按鈕與選單。
+fn order_menu(scan: Entity<Scan>, current: GroupOrder) -> impl IntoElement {
+    Button::new("group-order")
+        .ghost()
+        .small()
+        .icon(IconName::SortDescending)
+        .tooltip(t!("list.order_tip", order = text::group_order(current)).into_owned())
+        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+            GroupOrder::ALL.into_iter().fold(
+                menu.label(t!("list.order_title").into_owned()),
+                |menu, order| {
+                    let scan = scan.clone();
+                    menu.item(
+                        PopupMenuItem::new(text::group_order(order))
+                            .checked(order == current)
+                            .on_click(move |_, _, cx| {
+                                scan.update(cx, |scan, cx| scan.set_order(order, cx))
+                            }),
+                    )
+                },
+            )
+        })
 }

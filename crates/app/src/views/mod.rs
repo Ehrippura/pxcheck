@@ -8,10 +8,13 @@ mod group_list;
 mod image_card;
 mod main_view;
 mod message_panel;
+mod preview_panel;
 mod progress_panel;
+mod shortcuts;
 mod status_bar;
-mod text;
+pub(crate) mod text;
 mod toolbar;
 
-pub use disposal_dialog::{ConfirmDisposal, DisposalResult};
+pub use disposal_dialog::{ConfirmDisposal, DisposalResult, RestoreResult};
 pub use main_view::MainView;
+pub use shortcuts::ShortcutList;

@@ -12,6 +12,7 @@ usage:
           --hasher <名稱>  感知雜湊演算法
       -t, --threshold <N>  相似門檻：雜湊最多差幾位元算相似（預設依演算法而定）
           --top-level      只掃描第一層，不含子資料夾
+          --cache <檔案>   使用並更新雜湊快取：大小與修改時間沒變的圖片不重新讀檔
       -h, --help           顯示說明
 
     可用的演算法：%{hashers}
@@ -47,6 +48,10 @@ error:
     zh-TW: 無法讀取資料夾 %{path}：%{detail}
   cancelled:
     zh-TW: 已取消
+  cache_load:
+    zh-TW: 無法讀取快取 %{path}：%{detail}。這次不使用快取
+  cache_save:
+    zh-TW: 無法寫入快取 %{path}：%{detail}
 
 progress:
   scanning:
@@ -67,6 +72,8 @@ summary:
     zh-TW: 共 %{images} 張圖片，找到 %{groups} 組疑似重複
   none:
     zh-TW: 沒有找到疑似重複的圖片
+  cached:
+    zh-TW: 其中 %{count} 張沿用快取，沒有重新讀檔
 
 group:
   header:

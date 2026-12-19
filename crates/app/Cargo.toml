@@ -7,9 +7,15 @@ rust-version.workspace = true
 [dependencies]
 pxcheck-core.workspace = true
 gpui-kit.workspace = true
-# 操作記錄的存放位置（Windows 為 %LOCALAPPDATA%）
+# 操作記錄、雜湊快取、設定的存放位置
 dirs = "6"
 # 縮圖轉成 GPUI 的影像（image::Frame），與 gpui 使用同一版
 image = { version = "0.25", default-features = false }
 # 與 gpui-component 使用同一個 rust-i18n，語系設定共用
 rust-i18n = "4.2"
+# 設定檔（JSON）
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"

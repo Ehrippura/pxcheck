@@ -38,6 +38,8 @@ dialog:
 message:
   idle:
     zh-TW: 請先選擇要檢查的資料夾
+  open_last:
+    zh-TW: 重新開啟上次的資料夾
   cancelled:
     zh-TW: 已取消
   cancelled_hint:
@@ -64,6 +66,10 @@ progress:
     zh-TW: 比對中…
   disposing:
     zh-TW: 移到資源回收筒 %{done} / %{total}
+  disposing_folder:
+    zh-TW: 移到 _duplicates %{done} / %{total}
+  restoring:
+    zh-TW: 正在把檔案放回原處…
 
 group:
   number:
@@ -101,6 +107,20 @@ list:
     zh-TW: 全部保留
   partly_marked:
     zh-TW: 已標記 %{marked} / %{total}
+  order_tip:
+    zh-TW: 排序：%{order}
+  order_title:
+    zh-TW: 排序方式
+
+order:
+  kind:
+    zh-TW: 依類型（完全相同的在前）
+  reclaimable:
+    zh-TW: 可釋放的空間
+  count:
+    zh-TW: 張數
+  path:
+    zh-TW: 路徑
 
 member:
   keep:
@@ -120,10 +140,55 @@ mark:
     zh-TW: 刪除
 
 card:
+  preview:
+    zh-TW: 預覽（也可以雙擊縮圖）
   open:
-    zh-TW: 用預設程式開啟（也可以雙擊縮圖）
+    zh-TW: 用預設程式開啟
   reveal:
     zh-TW: 顯示檔案位置
+
+preview:
+  title:
+    zh-TW: "群組 #%{group} · 第 %{position} / %{count} 張"
+  close:
+    zh-TW: 關閉
+  close_tip:
+    zh-TW: 關閉預覽
+
+# 快捷鍵說明（F1）
+shortcuts:
+  title:
+    zh-TW: 快捷鍵
+  button:
+    zh-TW: 快捷鍵
+  close:
+    zh-TW: 確定
+  previous_group:
+    zh-TW: 上一組
+  next_group:
+    zh-TW: 下一組
+  previous_image:
+    zh-TW: 組內的上一張
+  next_image:
+    zh-TW: 組內的下一張
+  toggle_keep:
+    zh-TW: 保留目前的圖片，再按一次取消
+  toggle_delete:
+    zh-TW: 刪除目前的圖片，再按一次取消
+  keep_suggested:
+    zh-TW: 只保留建議的，跳到下一組
+  keep_all:
+    zh-TW: 全部保留，跳到下一組
+  toggle_preview:
+    zh-TW: 預覽目前的圖片，再按一次關閉
+  cancel:
+    zh-TW: 關閉預覽；分析中則取消
+  pick_folder:
+    zh-TW: 選擇資料夾
+  rescan:
+    zh-TW: 重新掃描
+  show:
+    zh-TW: 顯示這個說明
 
 thumbnail:
   loading:
@@ -155,31 +220,52 @@ status:
   pending:
     zh-TW: 已標記刪除 %{count} 張 · %{size}
   dispose:
-    zh-TW: 移到資源回收筒…
+    zh-TW: "%{action}…"
+  undo:
+    zh-TW: 復原
+  undo_tip:
+    zh-TW: 把上一次移走的 %{count} 個檔案放回原處
 
-# 移到資源回收筒前的確認
+# 移走標記刪除的檔案的方式
+method:
+  recycle_bin:
+    zh-TW: 移到資源回收筒
+  recycle_bin_action:
+    zh-TW: 移到資源回收筒
+  recycle_bin_description:
+    zh-TW: 之後可以從資源回收筒還原，或按狀態列的「復原」。
+  duplicates_folder:
+    zh-TW: 移到 _duplicates 資料夾
+  duplicates_folder_action:
+    zh-TW: 移到 _duplicates
+  duplicates_folder_description:
+    zh-TW: 移到 %{path}，保留子資料夾結構，不會刪除。分析時會略過這個資料夾。
+
+# 移走檔案前的確認
 confirm:
   title:
-    zh-TW: 移到資源回收筒
+    zh-TW: 移走標記刪除的檔案
   body:
-    zh-TW: 將 %{count} 張圖片移到資源回收筒，共 %{size}。之後可以從資源回收筒還原。
+    zh-TW: 將移走 %{count} 張圖片，共 %{size}。
   emptied_groups:
     zh-TW: 注意：其中 %{count} 組的圖片全部標記刪除，這些組不會留下任何一張。
   more:
     zh-TW: …以及其他 %{count} 張
   cancel:
     zh-TW: 取消
-  ok:
-    zh-TW: 移到資源回收筒
 
-# 移到資源回收筒的結果
+# 移走檔案的結果
 result:
   title:
     zh-TW: 已移到資源回收筒
+  title_folder:
+    zh-TW: 已移到 _duplicates
   title_incomplete:
     zh-TW: 有些檔案沒有移動
   done:
     zh-TW: 已將 %{count} 張圖片移到資源回收筒，共 %{size}。可以從資源回收筒還原。
+  done_folder:
+    zh-TW: 已將 %{count} 張圖片移到 %{path}，共 %{size}。
   stopped:
     zh-TW: 已停止，其餘 %{count} 張沒有處理。
   failed:
@@ -192,12 +278,33 @@ result:
     zh-TW: 無法寫入操作記錄 %{path}：%{detail}
   open_log:
     zh-TW: 開啟操作記錄
+  undo:
+    zh-TW: 復原
   close:
     zh-TW: 確定
   not_started:
     zh-TW: 無法開始處理，檔案都沒有移動：%{detail}
 
-# 沒有移到資源回收筒的原因
+# 復原：把上一次移走的檔案放回原處
+restore:
+  title:
+    zh-TW: 已復原
+  title_incomplete:
+    zh-TW: 有些檔案沒有放回
+  done:
+    zh-TW: 已將 %{count} 個檔案放回原處。
+  failed:
+    zh-TW: 以下 %{count} 個檔案沒有放回：
+  occupied:
+    zh-TW: 原本的位置已經有檔案，沒有覆蓋
+  missing:
+    zh-TW: 找不到移走的檔案（可能已從資源回收筒清除或被移到別處）
+  unsupported:
+    zh-TW: 這個平台不支援從資源回收筒還原
+  failed_detail:
+    zh-TW: 無法放回：%{detail}
+
+# 沒有移走的原因
 dispose:
   not_found:
     zh-TW: 檔案不見了
@@ -210,7 +317,7 @@ dispose:
   io:
     zh-TW: 無法讀取：%{detail}
   failed:
-    zh-TW: 無法移到資源回收筒：%{detail}
+    zh-TW: 無法移動：%{detail}
 
 error:
   dialog:

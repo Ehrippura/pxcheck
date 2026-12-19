@@ -1,3 +1,4 @@
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, h_flex,
@@ -7,11 +8,13 @@ use gpui_kit::*;
 use rust_i18n::t;
 
 use crate::commands;
+use crate::keymap::{self, ShowShortcuts};
 use crate::model::{Scan, Selection};
 
 use super::text;
 
-/// 底部狀態列：分析結果摘要、檢視無法處理的檔案、標記刪除的數量與移到資源回收筒。
+/// 底部狀態列：分析結果摘要、檢視無法處理的檔案、快捷鍵說明、復原上一次的移動、
+/// 標記刪除的數量與移走檔案的按鈕。
 #[derive(IntoElement)]
 pub struct StatusBar {
     scan: Entity<Scan>,
@@ -53,11 +56,39 @@ impl RenderOnce for StatusBar {
                 })
         });
 
+        let shortcuts_button = Button::new("show-shortcuts")
+            .ghost()
+            .small()
+            .label(t!("shortcuts.button").into_owned())
+            .tooltip_with_action(
+                t!("shortcuts.show").into_owned(),
+                &ShowShortcuts,
+                Some(keymap::CONTEXT),
+            )
+            .on_click(|_, window, cx| commands::show_shortcuts(window, cx));
+
+        let scan = self.scan.clone();
+        let undo_button = state.undoable().map(|count| {
+            Button::new("undo-disposal")
+                .ghost()
+                .small()
+                .icon(IconName::Undo2)
+                .label(t!("status.undo").into_owned())
+                .tooltip(t!("status.undo_tip", count = count).into_owned())
+                .on_click(move |_, _, cx| scan.update(cx, |scan, cx| scan.undo_disposal(cx)))
+        });
+
         let scan = self.scan.clone();
         let dispose_button = Button::new("dispose")
             .danger()
             .small()
-            .label(t!("status.dispose").into_owned())
+            .label(
+                t!(
+                    "status.dispose",
+                    action = text::disposal_action(state.disposal_method())
+                )
+                .into_owned(),
+            )
             .disabled(pending == 0)
             .on_click(move |_, window, cx| commands::confirm_disposal(scan.clone(), window, cx));
 
@@ -73,6 +104,8 @@ impl RenderOnce for StatusBar {
             .child(summary)
             .children(failures_button)
             .child(div().flex_1())
+            .child(shortcuts_button)
+            .children(undo_button)
             .when(pending > 0, |this| {
                 this.child(
                     div().text_color(theme.danger).child(

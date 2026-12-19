@@ -20,6 +20,8 @@ pub struct AnalyzeArgs {
     pub threshold: Option<u32>,
     /// 感知雜湊演算法識別碼；`None` 使用預設演算法。
     pub hasher: Option<String>,
+    /// 雜湊快取檔。
+    pub cache: Option<PathBuf>,
 }
 
 /// 檢查完成、可以直接執行的參數。
@@ -27,6 +29,7 @@ pub struct Resolved {
     pub folder: PathBuf,
     pub options: AnalyzeOptions,
     pub hasher: Box<dyn PerceptualHasher>,
+    pub cache: Option<PathBuf>,
 }
 
 /// 參數錯誤，由呼叫端翻譯成訊息。
@@ -49,6 +52,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgsEr
     let mut folder = None;
     let mut threshold = None;
     let mut hasher = None;
+    let mut cache = None;
     let mut recursive = true;
 
     let mut args = args.into_iter();
@@ -64,6 +68,9 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgsEr
                 threshold = Some(parsed);
             }
             Some(option @ "--hasher") => hasher = Some(next_value(&mut args, option)?),
+            Some(option @ "--cache") => {
+                cache = Some(PathBuf::from(next_value(&mut args, option)?));
+            }
             Some(option) if option.starts_with('-') && option.len() > 1 => {
                 return Err(ArgsError::UnknownOption(option.to_string()));
             }
@@ -77,6 +84,7 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgsEr
         recursive,
         threshold,
         hasher,
+        cache,
     }))
 }
 
@@ -109,10 +117,12 @@ impl AnalyzeArgs {
             options: AnalyzeOptions {
                 scan: ScanOptions {
                     recursive: self.recursive,
+                    ..ScanOptions::default()
                 },
                 threshold: self.threshold,
             },
             hasher,
+            cache: self.cache,
         })
     }
 }
@@ -143,7 +153,16 @@ mod tests {
 
     #[test]
     fn parses_options_in_any_order() {
-        let args = analyze_args(&["-t", "4", "dir", "--top-level", "--hasher", "dhash"]);
+        let args = analyze_args(&[
+            "-t",
+            "4",
+            "dir",
+            "--top-level",
+            "--hasher",
+            "dhash",
+            "--cache",
+            "快取.bin",
+        ]);
         assert_eq!(
             args,
             AnalyzeArgs {
@@ -151,6 +170,7 @@ mod tests {
                 recursive: false,
                 threshold: Some(4),
                 hasher: Some("dhash".into()),
+                cache: Some(PathBuf::from("快取.bin")),
             }
         );
         let resolved = args.resolve().unwrap();
