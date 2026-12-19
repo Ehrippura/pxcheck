@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui_kit::{Context, SharedString, Task};
+use pxcheck_core::scan::{self, ScanOptions};
 
 /// 掃描失敗的原因。
 #[derive(Clone, Debug)]
@@ -58,15 +59,23 @@ impl FolderScan {
         cx.notify();
 
         let task = cx.spawn(async move |this, cx| {
+            // M2 會改成完整的 pxcheck_core::analyze
             let result = cx
                 .background_executor()
-                .spawn(async move { pxcheck_core::count_images(&folder) })
+                .spawn(async move {
+                    let options = ScanOptions { recursive: false };
+                    scan::scan(&folder, &options, |_| true).map(|scanned| scanned.files.len())
+                })
                 .await;
 
             this.update(cx, |this, cx| {
                 this.status = match result {
                     Ok(count) => ScanStatus::Counted(count),
-                    Err(err) => ScanStatus::Failed(ScanError::Io(Arc::new(err))),
+                    Err(pxcheck_core::Error::Root { source, .. }) => {
+                        ScanStatus::Failed(ScanError::Io(Arc::new(source)))
+                    }
+                    // 這裡不會取消
+                    Err(pxcheck_core::Error::Cancelled) => ScanStatus::Idle,
                 };
                 this.task = None;
                 cx.notify();

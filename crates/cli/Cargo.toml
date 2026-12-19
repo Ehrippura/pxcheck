@@ -6,3 +6,4 @@ rust-version.workspace = true
 
 [dependencies]
 pxcheck-core.workspace = true
+rust-i18n = "4.2"

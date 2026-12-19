@@ -9,7 +9,7 @@
 | 選資料夾 | gpui 內建 `cx.prompt_for_paths` | 不需要 `rfd` |
 | 讀取圖片 | `image` 0.25 | jpg/png/gif/webp/bmp/tiff；HEIC、RAW 暫不支援 |
 | 感知雜湊 | `image_hasher` 4.0（需 Rust 1.96 以上） | pHash（DCT）/ dHash，以 Hamming 距離比較 |
-| 完全相同 | `blake3` | 先以檔案大小分組，再對候選檔案算雜湊 |
+| 完全相同 | `blake3` | 讀檔時順便對內容算雜湊 |
 | 走訪目錄／平行化 | `walkdir`、`rayon` | |
 | 移到資源回收筒 | `trash` 5.4 | crates.io 標示為 Unmaintained，包在 trait 後面，必要時改用 Windows `IFileOperation` |
 
@@ -18,8 +18,20 @@
 ```
 pxcheck/
 ├─ Cargo.toml                 # workspace
-├─ crates/core/               # 不依賴 GUI：scan / hash / group / actions / cache
+├─ crates/core/               # 比對核心，不依賴 GUI，不產生介面文字
+│  ├─ src/
+│  │  ├─ analyze.rs           # 整體流程：掃描 → 讀檔、解碼、雜湊 → 分組；進度、取消
+│  │  ├─ scan.rs              # 走訪資料夾
+│  │  ├─ hash.rs              # 解碼（含 EXIF 轉正）、blake3、pHash
+│  │  ├─ group.rs             # Union-Find 分組、建議保留
+│  │  ├─ record.rs            # 單張圖片的分析結果
+│  │  ├─ error.rs             # 錯誤型別（由呼叫端翻譯）
+│  │  └─ formats.rs           # 支援的副檔名
+│  ├─ tests/similarity.rs     # 合成圖片的整合測試與門檻校正
+│  └─ examples/make_samples.rs # 產生手動測試用的範例圖片
 ├─ crates/cli/                # 驗證演算法用的命令列工具
+│  ├─ locales/cli.yml
+│  └─ src/ main.rs  args.rs（參數）  report.rs（輸出文字）  progress.rs（進度行）
 └─ crates/app/                # GPUI 主程式
    ├─ locales/app.yml         # 介面文字（目前只有 zh-TW）
    └─ src/
@@ -54,18 +66,26 @@ pxcheck/
   - 新增語系的步驟：
     1. 在 `app.yml` 每個 key 下加上翻譯。
     2. 把語系加入 `i18n::SUPPORTED_LOCALES`。
+  - 語系檔在編譯時讀入。app 與 cli 的 `build.rs` 讓 cargo 在語系檔變更時重新編譯，否則只改語系檔時程式會繼續顯示舊文字。
+  - CLI 也一樣，文字放在 `crates/cli/locales/cli.yml`。
 - **字型維持系統預設**（`.SystemUIFont`），不依語系強制指定，讓作業系統決定各語言的顯示方式。
 
 ## 3. 比對流程
 
 1. **掃描**：走訪資料夾（可選是否含子資料夾），依副檔名過濾，記錄路徑、大小、修改時間。
-2. **完全相同**：同大小的檔案才算 blake3，雜湊相同標為「完全相同」。
-3. **相似**：rayon 平行處理每張圖 —— 解碼 → 依 EXIF 方向轉正 → 算 64-bit pHash，同時產生約 256px 的縮圖給 UI 使用。
+2. **讀檔與雜湊**：rayon 平行處理每張圖，每個檔案只讀一次：
+   - 對內容算 blake3，相同的標為「完全相同」。blake3 每秒可處理數 GB，相對於解碼可忽略，所以全部都算，不先依檔案大小篩選。
+   - 解碼 → 依 EXIF 方向轉正 → 算 64-bit pHash（灰階、縮成 16×16、DCT、取 8×8 低頻、與中位數比較）。
+   - 無法解碼的檔案仍保留內容雜湊，可以和完全相同的檔案同組，並列為處理失敗。
+   - M2 會在這一步同時產生約 256px 的縮圖給 UI 使用。
+3. **相似**：pHash 的 Hamming 距離小於等於門檻視為相似。
 4. **分組**：兩兩比對 Hamming 距離，小於等於門檻者用 Union-Find 合併成群組。1 萬張約 5×10⁷ 次比對，一秒內可完成；超過約 5 萬張改用 BK-tree。Union-Find 會連鎖合併（A~B、B~C 但 A≁C），因此群組內顯示每張與建議保留者的距離。
-5. **門檻**：預設 64 bit 中差 8 bit 以內，UI 以滑桿提供嚴格／一般／寬鬆；相似度顯示為 `1 - d/64`。
+5. **門檻**：預設 64 bit 中差 10 bit 以內（依 M1 測試校正），UI 以滑桿提供嚴格／一般／寬鬆；相似度顯示為 `1 - d/64`。
 6. **建議保留**：解析度最高 > 檔案最大 > 修改時間最早 > 路徑最短。
 
-已知限制：pHash 對 90° 旋轉、鏡像、大幅裁切的辨識力弱，v1 不處理，之後可加入對旋轉／翻轉版本一併算雜湊。
+已知限制：
+- pHash 對 90° 旋轉（未標記 EXIF 方向的）、鏡像、大幅裁切的辨識力弱，v1 不處理，之後可加入對旋轉／翻轉版本一併算雜湊。
+- pHash 只看亮度結構、不看顏色：同構圖換配色的圖會被判為相似（見 M1 結果）。之後可加入顏色特徵（例如平均色或色彩直方圖）來區分。
 
 ## 4. 介面
 
@@ -113,9 +133,30 @@ pxcheck/
   - `PathPromptOptions::prompt` 在 Windows 上是對話框確認按鈕的文字，不是標題。
   - GPUI 的按鈕有提供 UI Automation（Invoke pattern），之後可用來做 Windows 上的自動化 UI 測試。
 
+### M1 結果（2026-12-19 完成）
+
+- **門檻校正**（`tests/similarity.rs`，12 組合成圖片 × 6 種版本）：
+
+  | 版本 | 與原圖最大距離 |
+  |---|---|
+  | 完全相同的複本 | 0 |
+  | 縮小一半 | 2 |
+  | 重新壓成品質 60 的 JPEG | 4 |
+  | 以 EXIF 標記轉向 90° | 4 |
+  | 每個像素加亮 25（亮部被截到 255） | 8 |
+  | 不同圖片之間（最小） | 22 |
+
+  預設門檻定為 10，兩邊都有餘裕。
+- **實際照片**（Windows 內建桌布 22 張，加上 3 張的縮小重壓版與複本、1 個損毀檔）：
+  - 找到同一張桌布的 3840×2400 與 1920×1200 版本。
+  - 發現 `Spotlight\img14.jpg` 與 `Windows\img0.jpg` 逐位元組相同。
+  - 同主題中構圖相同、只有配色不同的桌布被判為相似（距離 4、6），即上面提到的顏色限制。
+  - 29 張（多為 3840×2400）在 debug 版約 1.3 秒完成。
+- 測試共 27 個（core 15 + 整合 5 + CLI 4 + app 3），全部通過。
+
 ## 6. 風險
 
 - GPUI 尚未 1.0，API 會變動：用 `=` 釘版本，升級時 gpui-kit 與 gpui 一起升。
 - Windows 首次編譯需要 MSVC 與 Windows SDK，gpui 首次建置時間長 —— M0 先驗證。
-- 多張大尺寸照片同時解碼會佔大量記憶體，需限制同時解碼數量。
+- 多張大尺寸照片同時解碼會佔大量記憶體：目前同時處理的張數等於 rayon 執行緒數（CPU 核心數），若記憶體不足再加上限制。
 - `trash` crate 無人維護 —— 已用 trait 隔離。

@@ -1,0 +1,86 @@
+_version: 2
+
+# 命令列工具的文字。新增語系時在每個 key 下加上該語系的翻譯。
+
+usage:
+  zh-TW: |-
+    用法：pxcheck-cli [選項] <資料夾>
+
+    找出資料夾中完全相同或相似的圖片。
+
+    選項：
+      -t, --threshold <N>  相似門檻，64 位元中最多差幾位元算相似（0~64，預設 %{threshold}）
+          --top-level      只掃描第一層，不含子資料夾
+      -h, --help           顯示說明
+
+error:
+  missing_folder:
+    zh-TW: 請指定要檢查的資料夾
+  unknown_option:
+    zh-TW: 不認得的選項：%{option}
+  extra_argument:
+    zh-TW: 多餘的參數：%{argument}
+  invalid_threshold:
+    zh-TW: 門檻必須是 0 到 64 的整數：%{value}
+  root_not_found:
+    zh-TW: 找不到資料夾：%{path}
+  root_permission_denied:
+    zh-TW: 沒有權限讀取資料夾：%{path}
+  root_io:
+    zh-TW: 無法讀取資料夾 %{path}：%{detail}
+  cancelled:
+    zh-TW: 已取消
+
+progress:
+  scanning:
+    zh-TW: 掃描中…已找到 %{found} 張
+  hashing:
+    zh-TW: 分析中 %{done}/%{total}
+  grouping:
+    zh-TW: 比對中…
+
+summary:
+  folder:
+    zh-TW: 資料夾：%{path}
+  options_recursive:
+    zh-TW: 含子資料夾，門檻 %{threshold}
+  options_top_level:
+    zh-TW: 僅第一層，門檻 %{threshold}
+  counts:
+    zh-TW: 共 %{images} 張圖片，找到 %{groups} 組疑似重複
+  none:
+    zh-TW: 沒有找到疑似重複的圖片
+
+group:
+  header:
+    zh-TW: "[%{number}] %{kind} · %{count} 張"
+  identical:
+    zh-TW: 完全相同
+  similar:
+    zh-TW: 相似
+
+member:
+  keep:
+    zh-TW: 建議保留
+  identical:
+    zh-TW: 完全相同
+  similar:
+    zh-TW: 相似度 %{percent}%，距離 %{distance}
+  undecodable:
+    zh-TW: 無法解析
+
+failures:
+  header:
+    zh-TW: 無法處理的檔案（%{count} 個）：
+  not_found:
+    zh-TW: 檔案不見了
+  permission_denied:
+    zh-TW: 沒有權限讀取
+  io:
+    zh-TW: 無法讀取：%{detail}
+  unsupported:
+    zh-TW: 格式不支援
+  too_large:
+    zh-TW: 圖片太大，無法解碼
+  corrupt:
+    zh-TW: 檔案損毀

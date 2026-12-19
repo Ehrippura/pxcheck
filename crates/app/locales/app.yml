@@ -21,7 +21,7 @@ status:
   counted:
     zh-TW: 找到 %{count} 張圖片（僅第一層）
   milestone_note:
-    zh-TW: M0：環境驗證 —— 相似圖片比對將在 M1、M2 加入
+    zh-TW: 比對核心已完成（可用 pxcheck-cli 測試），比對結果的畫面將在 M2 加入
 
 error:
   dialog:
