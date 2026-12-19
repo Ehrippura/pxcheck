@@ -3,15 +3,30 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use pxcheck_core::{AnalyzeOptions, DEFAULT_THRESHOLD, PerceptualHash, ScanOptions};
+use pxcheck_core::perceptual::{self, PerceptualHasher};
+use pxcheck_core::{AnalyzeOptions, ScanOptions};
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Help,
-    Analyze {
-        folder: PathBuf,
-        options: AnalyzeOptions,
-    },
+    Analyze(AnalyzeArgs),
+}
+
+/// 解析後、尚未檢查演算法與門檻的參數。
+#[derive(Debug, PartialEq, Eq)]
+pub struct AnalyzeArgs {
+    pub folder: PathBuf,
+    pub recursive: bool,
+    pub threshold: Option<u32>,
+    /// 感知雜湊演算法識別碼；`None` 使用預設演算法。
+    pub hasher: Option<String>,
+}
+
+/// 檢查完成、可以直接執行的參數。
+pub struct Resolved {
+    pub folder: PathBuf,
+    pub options: AnalyzeOptions,
+    pub hasher: Box<dyn PerceptualHasher>,
 }
 
 /// 參數錯誤，由呼叫端翻譯成訊息。
@@ -20,12 +35,20 @@ pub enum ArgsError {
     MissingFolder,
     UnknownOption(String),
     ExtraArgument(String),
+    /// 選項後面缺少值。
+    MissingValue(String),
     InvalidThreshold(String),
+    ThresholdOutOfRange {
+        value: u32,
+        max: u32,
+    },
+    UnknownHasher(String),
 }
 
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgsError> {
     let mut folder = None;
-    let mut threshold = DEFAULT_THRESHOLD;
+    let mut threshold = None;
+    let mut hasher = None;
     let mut recursive = true;
 
     let mut args = args.into_iter();
@@ -33,10 +56,14 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgsEr
         match arg.to_str() {
             Some("-h" | "--help") => return Ok(Command::Help),
             Some("--top-level") => recursive = false,
-            Some("-t" | "--threshold") => {
-                let value = args.next().unwrap_or_default();
-                threshold = parse_threshold(&value.to_string_lossy())?;
+            Some(option @ ("-t" | "--threshold")) => {
+                let value = next_value(&mut args, option)?;
+                let parsed = value
+                    .parse::<u32>()
+                    .map_err(|_| ArgsError::InvalidThreshold(value))?;
+                threshold = Some(parsed);
             }
+            Some(option @ "--hasher") => hasher = Some(next_value(&mut args, option)?),
             Some(option) if option.starts_with('-') && option.len() > 1 => {
                 return Err(ArgsError::UnknownOption(option.to_string()));
             }
@@ -45,22 +72,49 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgsEr
         }
     }
 
-    let folder = folder.ok_or(ArgsError::MissingFolder)?;
-    Ok(Command::Analyze {
-        folder,
-        options: AnalyzeOptions {
-            scan: ScanOptions { recursive },
-            threshold,
-        },
-    })
+    Ok(Command::Analyze(AnalyzeArgs {
+        folder: folder.ok_or(ArgsError::MissingFolder)?,
+        recursive,
+        threshold,
+        hasher,
+    }))
 }
 
-fn parse_threshold(value: &str) -> Result<u32, ArgsError> {
-    value
-        .parse::<u32>()
-        .ok()
-        .filter(|&threshold| threshold <= PerceptualHash::BITS)
-        .ok_or_else(|| ArgsError::InvalidThreshold(value.to_string()))
+fn next_value(
+    args: &mut impl Iterator<Item = OsString>,
+    option: &str,
+) -> Result<String, ArgsError> {
+    args.next()
+        .map(|value| value.to_string_lossy().into_owned())
+        .ok_or_else(|| ArgsError::MissingValue(option.to_string()))
+}
+
+impl AnalyzeArgs {
+    /// 選出演算法，並以該演算法的位元數檢查門檻。
+    pub fn resolve(self) -> Result<Resolved, ArgsError> {
+        let hasher = match &self.hasher {
+            Some(id) => {
+                perceptual::by_id(id).ok_or_else(|| ArgsError::UnknownHasher(id.clone()))?
+            }
+            None => perceptual::default_hasher(),
+        };
+        if let Some(value) = self.threshold {
+            let max = hasher.bits();
+            if value > max {
+                return Err(ArgsError::ThresholdOutOfRange { value, max });
+            }
+        }
+        Ok(Resolved {
+            folder: self.folder,
+            options: AnalyzeOptions {
+                scan: ScanOptions {
+                    recursive: self.recursive,
+                },
+                threshold: self.threshold,
+            },
+            hasher,
+        })
+    }
 }
 
 #[cfg(test)]
@@ -71,28 +125,37 @@ mod tests {
         parse(args.iter().map(OsString::from))
     }
 
-    fn analyze_options(command: Command) -> (PathBuf, AnalyzeOptions) {
-        match command {
-            Command::Analyze { folder, options } => (folder, options),
+    fn analyze_args(args: &[&str]) -> AnalyzeArgs {
+        match parse_strs(args).unwrap() {
+            Command::Analyze(args) => args,
             Command::Help => panic!("expected analyze"),
         }
     }
 
     #[test]
-    fn defaults_to_recursive_with_default_threshold() {
-        let (folder, options) = analyze_options(parse_strs(&["照片"]).unwrap());
-        assert_eq!(folder, PathBuf::from("照片"));
-        assert!(options.scan.recursive);
-        assert_eq!(options.threshold, DEFAULT_THRESHOLD);
+    fn defaults_to_recursive_default_hasher_and_threshold() {
+        let resolved = analyze_args(&["照片"]).resolve().unwrap();
+        assert_eq!(resolved.folder, PathBuf::from("照片"));
+        assert!(resolved.options.scan.recursive);
+        assert_eq!(resolved.options.threshold, None);
+        assert_eq!(resolved.hasher.id(), perceptual::default_hasher().id());
     }
 
     #[test]
     fn parses_options_in_any_order() {
-        let (folder, options) =
-            analyze_options(parse_strs(&["-t", "4", "dir", "--top-level"]).unwrap());
-        assert_eq!(folder, PathBuf::from("dir"));
-        assert!(!options.scan.recursive);
-        assert_eq!(options.threshold, 4);
+        let args = analyze_args(&["-t", "4", "dir", "--top-level", "--hasher", "dhash"]);
+        assert_eq!(
+            args,
+            AnalyzeArgs {
+                folder: PathBuf::from("dir"),
+                recursive: false,
+                threshold: Some(4),
+                hasher: Some("dhash".into()),
+            }
+        );
+        let resolved = args.resolve().unwrap();
+        assert_eq!(resolved.hasher.id(), "dhash");
+        assert_eq!(resolved.options.threshold, Some(4));
     }
 
     #[test]
@@ -107,13 +170,36 @@ mod tests {
             Err(ArgsError::ExtraArgument("b".into()))
         );
         assert_eq!(
-            parse_strs(&["-t", "65", "dir"]),
-            Err(ArgsError::InvalidThreshold("65".into()))
+            parse_strs(&["-t", "abc", "dir"]),
+            Err(ArgsError::InvalidThreshold("abc".into()))
         );
         assert_eq!(
             parse_strs(&["dir", "-t"]),
-            Err(ArgsError::InvalidThreshold("".into()))
+            Err(ArgsError::MissingValue("-t".into()))
         );
         assert_eq!(parse_strs(&["dir", "-h"]), Ok(Command::Help));
+    }
+
+    #[test]
+    fn resolve_checks_hasher_and_threshold_range() {
+        assert_eq!(
+            analyze_args(&["dir", "--hasher", "nope"]).resolve().err(),
+            Some(ArgsError::UnknownHasher("nope".into()))
+        );
+        let bits = perceptual::default_hasher().bits();
+        assert_eq!(
+            analyze_args(&["dir", "-t", &(bits + 1).to_string()])
+                .resolve()
+                .err(),
+            Some(ArgsError::ThresholdOutOfRange {
+                value: bits + 1,
+                max: bits
+            })
+        );
+        assert!(
+            analyze_args(&["dir", "-t", &bits.to_string()])
+                .resolve()
+                .is_ok()
+        );
     }
 }

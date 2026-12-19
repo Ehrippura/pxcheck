@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use rayon::prelude::*;
 
+use crate::perceptual::PerceptualHash;
 use crate::record::ImageRecord;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -83,10 +84,10 @@ pub fn find_groups(images: &[ImageRecord], threshold: u32) -> Vec<Group> {
 /// n 張圖需要 n(n-1)/2 次比對，每次只是 XOR 加 popcount；1 萬張約 5×10⁷ 次。
 /// 數量再大（約 5 萬張以上）時可改用 BK-tree。
 fn similar_pairs(images: &[ImageRecord], threshold: u32) -> Vec<(usize, usize)> {
-    let hashed: Vec<(usize, _)> = images
+    let hashed: Vec<(usize, &PerceptualHash)> = images
         .iter()
         .enumerate()
-        .filter_map(|(index, image)| image.perceptual_hash.map(|hash| (index, hash)))
+        .filter_map(|(index, image)| image.perceptual_hash.as_ref().map(|hash| (index, hash)))
         .collect();
 
     hashed
@@ -95,7 +96,7 @@ fn similar_pairs(images: &[ImageRecord], threshold: u32) -> Vec<(usize, usize)> 
         .flat_map_iter(|(position, &(a, hash_a))| {
             hashed[position + 1..]
                 .iter()
-                .filter(move |(_, hash_b)| hash_a.distance(*hash_b) <= threshold)
+                .filter(move |(_, hash_b)| hash_a.distance(hash_b) <= threshold)
                 .map(move |&(b, _)| (a, b))
         })
         .collect()
@@ -113,7 +114,7 @@ fn build_group(images: &[ImageRecord], indices: Vec<usize>) -> Group {
         .map(|index| {
             let image = &images[index];
             let identical_to_keep = image.content_hash == keep_image.content_hash;
-            let distance = match (keep_image.perceptual_hash, image.perceptual_hash) {
+            let distance = match (&keep_image.perceptual_hash, &image.perceptual_hash) {
                 (Some(a), Some(b)) => Some(a.distance(b)),
                 _ if identical_to_keep => Some(0),
                 _ => None,
@@ -212,7 +213,7 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::*;
-    use crate::hash::{ContentHash, PerceptualHash};
+    use crate::content_hash::ContentHash;
     use crate::scan::ImageFile;
 
     fn record(name: &str, phash: Option<u64>, content: &[u8], pixels: (u32, u32)) -> ImageRecord {
@@ -223,7 +224,7 @@ mod tests {
                 modified: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(100)),
             },
             dimensions: phash.map(|_| pixels),
-            perceptual_hash: phash.map(PerceptualHash),
+            perceptual_hash: phash.map(PerceptualHash::from_u64),
             content_hash: ContentHash::of(content),
         }
     }

@@ -9,9 +9,20 @@ usage:
     找出資料夾中完全相同或相似的圖片。
 
     選項：
-      -t, --threshold <N>  相似門檻，64 位元中最多差幾位元算相似（0~64，預設 %{threshold}）
+          --hasher <名稱>  感知雜湊演算法
+      -t, --threshold <N>  相似門檻：雜湊最多差幾位元算相似（預設依演算法而定）
           --top-level      只掃描第一層，不含子資料夾
       -h, --help           顯示說明
+
+    可用的演算法：%{hashers}
+
+hasher:
+  entry:
+    zh-TW: "%{id}（門檻 %{threshold}）"
+  default_entry:
+    zh-TW: "%{id}（預設，門檻 %{threshold}）"
+  separator:
+    zh-TW: 、
 
 error:
   missing_folder:
@@ -20,8 +31,14 @@ error:
     zh-TW: 不認得的選項：%{option}
   extra_argument:
     zh-TW: 多餘的參數：%{argument}
+  missing_value:
+    zh-TW: 選項 %{option} 後面需要一個值
   invalid_threshold:
-    zh-TW: 門檻必須是 0 到 64 的整數：%{value}
+    zh-TW: 門檻必須是非負整數：%{value}
+  threshold_out_of_range:
+    zh-TW: 門檻 %{value} 超過此演算法的上限 %{max}
+  unknown_hasher:
+    zh-TW: 不認得的演算法：%{id}。可用的演算法：%{hashers}
   root_not_found:
     zh-TW: 找不到資料夾：%{path}
   root_permission_denied:
@@ -43,9 +60,9 @@ summary:
   folder:
     zh-TW: 資料夾：%{path}
   options_recursive:
-    zh-TW: 含子資料夾，門檻 %{threshold}
+    zh-TW: 含子資料夾，%{hasher} 門檻 %{threshold}
   options_top_level:
-    zh-TW: 僅第一層，門檻 %{threshold}
+    zh-TW: 僅第一層，%{hasher} 門檻 %{threshold}
   counts:
     zh-TW: 共 %{images} 張圖片，找到 %{groups} 組疑似重複
   none:

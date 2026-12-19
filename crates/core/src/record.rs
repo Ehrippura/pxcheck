@@ -1,6 +1,7 @@
 //! 單張圖片的分析結果。
 
-use crate::hash::{ContentHash, PerceptualHash};
+use crate::content_hash::ContentHash;
+use crate::perceptual::PerceptualHash;
 use crate::scan::ImageFile;
 
 #[derive(Clone, Debug)]

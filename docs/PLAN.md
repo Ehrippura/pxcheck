@@ -8,7 +8,7 @@
 | UI 元件 | `gpui-kit` 1.0.0（原 gpui-component） | 內含 gpui、平台後端、元件與預設資源，本身釘 `gpui =0.3.0`。提供 Button、Checkbox、Slider、Progress、Dialog、VirtualList 等 |
 | 選資料夾 | gpui 內建 `cx.prompt_for_paths` | 不需要 `rfd` |
 | 讀取圖片 | `image` 0.25 | jpg/png/gif/webp/bmp/tiff；HEIC、RAW 暫不支援 |
-| 感知雜湊 | `image_hasher` 4.0（需 Rust 1.96 以上） | pHash（DCT）/ dHash，以 Hamming 距離比較 |
+| 感知雜湊 | `image_hasher` 4.0（需 Rust 1.96 以上） | 預設的 pHash（DCT）。演算法以 trait 抽象，可替換，見第 3 節 |
 | 完全相同 | `blake3` | 讀檔時順便對內容算雜湊 |
 | 走訪目錄／平行化 | `walkdir`、`rayon` | |
 | 移到資源回收筒 | `trash` 5.4 | crates.io 標示為 Unmaintained，包在 trait 後面，必要時改用 Windows `IFileOperation` |
@@ -22,7 +22,12 @@ pxcheck/
 │  ├─ src/
 │  │  ├─ analyze.rs           # 整體流程：掃描 → 讀檔、解碼、雜湊 → 分組；進度、取消
 │  │  ├─ scan.rs              # 走訪資料夾
-│  │  ├─ hash.rs              # 解碼（含 EXIF 轉正）、blake3、pHash
+│  │  ├─ decode.rs            # 解碼（含 EXIF 轉正）
+│  │  ├─ content_hash.rs      # blake3，判斷逐位元組相同
+│  │  ├─ perceptual/          # 感知雜湊，可替換
+│  │  │  ├─ mod.rs            # PerceptualHasher trait、PerceptualHash、內建清單與預設
+│  │  │  ├─ phash.rs          # pHash（預設），唯一使用 image_hasher 的檔案
+│  │  │  └─ dhash.rs          # dHash，只用 image 自行實作
 │  │  ├─ group.rs             # Union-Find 分組、建議保留
 │  │  ├─ record.rs            # 單張圖片的分析結果
 │  │  ├─ error.rs             # 錯誤型別（由呼叫端翻譯）
@@ -75,13 +80,37 @@ pxcheck/
 1. **掃描**：走訪資料夾（可選是否含子資料夾），依副檔名過濾，記錄路徑、大小、修改時間。
 2. **讀檔與雜湊**：rayon 平行處理每張圖，每個檔案只讀一次：
    - 對內容算 blake3，相同的標為「完全相同」。blake3 每秒可處理數 GB，相對於解碼可忽略，所以全部都算，不先依檔案大小篩選。
-   - 解碼 → 依 EXIF 方向轉正 → 算 64-bit pHash（灰階、縮成 16×16、DCT、取 8×8 低頻、與中位數比較）。
+   - 解碼 → 依 EXIF 方向轉正 → 算感知雜湊。預設的 pHash 是 64 位元：灰階、縮成 16×16、DCT、取 8×8 低頻、與中位數比較。
    - 無法解碼的檔案仍保留內容雜湊，可以和完全相同的檔案同組，並列為處理失敗。
    - M2 會在這一步同時產生約 256px 的縮圖給 UI 使用。
-3. **相似**：pHash 的 Hamming 距離小於等於門檻視為相似。
+3. **相似**：感知雜湊的 Hamming 距離小於等於門檻視為相似。
 4. **分組**：兩兩比對 Hamming 距離，小於等於門檻者用 Union-Find 合併成群組。1 萬張約 5×10⁷ 次比對，一秒內可完成；超過約 5 萬張改用 BK-tree。Union-Find 會連鎖合併（A~B、B~C 但 A≁C），因此群組內顯示每張與建議保留者的距離。
-5. **門檻**：預設 64 bit 中差 10 bit 以內（依 M1 測試校正），UI 以滑桿提供嚴格／一般／寬鬆；相似度顯示為 `1 - d/64`。
+5. **門檻**：每個演算法有自己的預設門檻（pHash 為 64 位元中差 10 位元以內，依 M1 測試校正），UI 以滑桿提供嚴格／一般／寬鬆；相似度顯示為 `1 - 距離 / 位元數`。
 6. **建議保留**：解析度最高 > 檔案最大 > 修改時間最早 > 路徑最短。
+
+### 替換感知雜湊演算法
+
+演算法以 `perceptual::PerceptualHasher` trait 抽象，`analyze` 以參數接收：
+
+```rust
+pub trait PerceptualHasher: Send + Sync {
+    fn id(&self) -> &'static str;          // 識別碼，CLI 的 --hasher 與之後的快取使用
+    fn bits(&self) -> u32;                 // 雜湊位元數 = 距離上限
+    fn default_threshold(&self) -> u32;    // 依校正結果設定
+    fn hash(&self, image: &DynamicImage) -> PerceptualHash;  // 圖已轉正
+}
+```
+
+- 雜湊型別 `PerceptualHash` 不限 64 位元，可用 `from_u64`、`from_bytes`、`from_bits` 建立。多數雜湊套件輸出位元組，可直接用 `from_bytes`。
+- 外部套件只在實作該演算法的檔案中使用（例如 `image_hasher` 只出現在 `perceptual/phash.rs`），分組、CLI、app 都不知道用的是哪個套件。
+- 不同演算法的雜湊長度不同時距離視為最大值，不會誤判為相似；M4 的雜湊快取也需要以 `id()` 區分。
+
+步驟：
+1. 在 `perceptual/` 新增檔案並實作 trait。
+2. 加入 `perceptual::builtin()`，CLI 即可用 `--hasher <id>` 選擇。
+3. 執行 `cargo test -p pxcheck-core --test similarity -- --nocapture`：分組與門檻測試會對每個內建演算法各跑一次，並印出各變形與原圖的距離，依此設定 `default_threshold`。
+4. 用實際照片以 CLI 比較（合成圖片無法涵蓋所有情況，見下面 dHash 的結果）。
+5. 要改成預設時，修改 `perceptual::default_hasher()`。
 
 已知限制：
 - pHash 對 90° 旋轉（未標記 EXIF 方向的）、鏡像、大幅裁切的辨識力弱，v1 不處理，之後可加入對旋轉／翻轉版本一併算雜湊。
@@ -153,6 +182,19 @@ pxcheck/
   - 同主題中構圖相同、只有配色不同的桌布被判為相似（距離 4、6），即上面提到的顏色限制。
   - 29 張（多為 3840×2400）在 debug 版約 1.3 秒完成。
 - 測試共 27 個（core 15 + 整合 5 + CLI 4 + app 3），全部通過。
+
+### 感知雜湊可替換（M1 之後）
+
+- 加入 `PerceptualHasher` trait，並以 dHash 驗證可以替換。
+- 合成圖片校正（與上表相同的 12 組 × 6 種版本）：
+
+  | 演算法 | 同一張圖的變形之間（最大） | 不同圖片之間（最小） | 預設門檻 |
+  |---|---|---|---|
+  | pHash | 8 | 22 | 10 |
+  | dHash | 9 | 15 | 12 |
+
+  pHash 重構前後的距離完全相同。
+- 實際照片：dHash 把 11 張同主題的抽象桌布連鎖成一組，pHash 只把構圖相同的分在一起。dHash 只比較相鄰像素的明暗，對平滑漸層的圖區分力不足，因此預設維持 pHash，dHash 留作比較用。
 
 ## 6. 風險
 

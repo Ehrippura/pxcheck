@@ -5,29 +5,20 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use rayon::prelude::*;
 
+use crate::content_hash::ContentHash;
+use crate::decode::decode;
 use crate::error::{Error, Failure, FailureKind};
 use crate::group::{Group, find_groups};
-use crate::hash::{ContentHash, PerceptualHasher, decode};
+use crate::perceptual::PerceptualHasher;
 use crate::record::ImageRecord;
 use crate::scan::{ImageFile, ScanOptions, scan};
 
-/// 預設的相似門檻：64 位元中最多差幾位元算相似。依合成圖片測試校正，見 tests/similarity.rs。
-pub const DEFAULT_THRESHOLD: u32 = 10;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct AnalyzeOptions {
     pub scan: ScanOptions,
-    /// 感知雜湊距離不超過此值視為相似（0 ~ 64）。
-    pub threshold: u32,
-}
-
-impl Default for AnalyzeOptions {
-    fn default() -> Self {
-        Self {
-            scan: ScanOptions::default(),
-            threshold: DEFAULT_THRESHOLD,
-        }
-    }
+    /// 感知雜湊距離不超過此值視為相似（0 ~ 演算法的位元數）。
+    /// `None` 使用演算法的預設門檻。
+    pub threshold: Option<u32>,
 }
 
 /// 進度通知。可能從多個執行緒呼叫，呼叫端需自行節流。
@@ -42,8 +33,14 @@ pub enum Progress {
 }
 
 /// 分析結果。
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct Analysis {
+    /// 使用的感知雜湊演算法識別碼。
+    pub hasher_id: &'static str,
+    /// 感知雜湊的位元數，換算相似度時使用（見 [`Analysis::similarity`]）。
+    pub hash_bits: u32,
+    /// 實際使用的門檻。
+    pub threshold: u32,
     /// 成功讀取的圖片（含無法解碼、只能以內容比對的），依路徑排序。
     pub images: Vec<ImageRecord>,
     /// 疑似重複的群組，成員以索引指向 `images`。
@@ -52,17 +49,29 @@ pub struct Analysis {
     pub failures: Vec<Failure>,
 }
 
+impl Analysis {
+    /// 把群組成員的距離換算成相似度（0.0 ~ 1.0）。
+    pub fn similarity(&self, distance: u32) -> f32 {
+        crate::perceptual::similarity(distance, self.hash_bits)
+    }
+}
+
 /// 分析資料夾中的重複與相似圖片。
 ///
+/// - `hasher` 是感知雜湊演算法，通常用 [`crate::perceptual::default_hasher`]。
 /// - `cancel` 設為 `true` 後會盡快停止並回傳 [`Error::Cancelled`]。
 /// - 讀檔與解碼以 rayon 平行處理；同時處理的張數等於執行緒數。
 pub fn analyze(
     root: &Path,
     options: &AnalyzeOptions,
+    hasher: &dyn PerceptualHasher,
     cancel: &AtomicBool,
     progress: &(dyn Fn(Progress) + Sync),
 ) -> Result<Analysis, Error> {
     let is_cancelled = || cancel.load(Ordering::Relaxed);
+    let threshold = options
+        .threshold
+        .unwrap_or_else(|| hasher.default_threshold());
 
     progress(Progress::Scanning { found: 0 });
     let scanned = scan(root, &options.scan, |found| {
@@ -77,7 +86,7 @@ pub fn analyze(
     let processed: Vec<Processed> = scanned
         .files
         .into_par_iter()
-        .map_init(PerceptualHasher::new, |hasher, file| {
+        .map(|file| {
             if is_cancelled() {
                 return Processed::Skipped;
             }
@@ -92,8 +101,12 @@ pub fn analyze(
     }
 
     let mut analysis = Analysis {
+        hasher_id: hasher.id(),
+        hash_bits: hasher.bits(),
+        threshold,
+        images: Vec::with_capacity(processed.len()),
+        groups: Vec::new(),
         failures: scanned.failures,
-        ..Analysis::default()
     };
     for item in processed {
         match item {
@@ -107,7 +120,7 @@ pub fn analyze(
     }
 
     progress(Progress::Grouping);
-    analysis.groups = find_groups(&analysis.images, options.threshold);
+    analysis.groups = find_groups(&analysis.images, threshold);
     if is_cancelled() {
         return Err(Error::Cancelled);
     }
@@ -124,7 +137,7 @@ enum Processed {
 }
 
 /// 讀檔一次，同時算內容雜湊與（可解碼時）感知雜湊。
-fn process(hasher: &PerceptualHasher, file: ImageFile) -> Processed {
+fn process(hasher: &dyn PerceptualHasher, file: ImageFile) -> Processed {
     let bytes = match std::fs::read(&file.path) {
         Ok(bytes) => bytes,
         Err(err) => {

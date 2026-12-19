@@ -4,15 +4,36 @@ use std::fmt::Write as _;
 use std::io;
 use std::path::Path;
 
-use pxcheck_core::{
-    Analysis, AnalyzeOptions, Error, FailureKind, Group, GroupKind, Progress, similarity,
-};
+use pxcheck_core::perceptual;
+use pxcheck_core::{Analysis, AnalyzeOptions, Error, FailureKind, Group, GroupKind, Progress};
 use rust_i18n::t;
 
 use crate::args::ArgsError;
 
 pub fn usage() -> String {
-    t!("usage", threshold = pxcheck_core::DEFAULT_THRESHOLD).into_owned()
+    t!("usage", hashers = hasher_list()).into_owned()
+}
+
+/// 內建演算法清單，例如「phash（預設，門檻 10）、dhash（門檻 12）」。
+fn hasher_list() -> String {
+    let default_id = perceptual::default_hasher().id();
+    perceptual::builtin()
+        .iter()
+        .map(|hasher| {
+            let key = if hasher.id() == default_id {
+                "hasher.default_entry"
+            } else {
+                "hasher.entry"
+            };
+            t!(
+                key,
+                id = hasher.id(),
+                threshold = hasher.default_threshold()
+            )
+            .into_owned()
+        })
+        .collect::<Vec<_>>()
+        .join(&t!("hasher.separator"))
 }
 
 pub fn args_error(error: &ArgsError) -> String {
@@ -24,8 +45,15 @@ pub fn args_error(error: &ArgsError) -> String {
         ArgsError::ExtraArgument(argument) => {
             t!("error.extra_argument", argument = argument).into_owned()
         }
+        ArgsError::MissingValue(option) => t!("error.missing_value", option = option).into_owned(),
         ArgsError::InvalidThreshold(value) => {
             t!("error.invalid_threshold", value = value).into_owned()
+        }
+        ArgsError::ThresholdOutOfRange { value, max } => {
+            t!("error.threshold_out_of_range", value = value, max = max).into_owned()
+        }
+        ArgsError::UnknownHasher(id) => {
+            t!("error.unknown_hasher", id = id, hashers = hasher_list()).into_owned()
         }
     }
 }
@@ -59,11 +87,19 @@ pub fn progress(progress: Progress) -> String {
 /// 完整報告：摘要、各群組成員、無法處理的檔案。路徑以相對於 `root` 顯示。
 pub fn analysis(root: &Path, options: &AnalyzeOptions, analysis: &Analysis) -> String {
     let mut out = String::new();
-    let threshold = options.threshold;
+    let (hasher, threshold) = (analysis.hasher_id, analysis.threshold);
     let scope = if options.scan.recursive {
-        t!("summary.options_recursive", threshold = threshold)
+        t!(
+            "summary.options_recursive",
+            hasher = hasher,
+            threshold = threshold
+        )
     } else {
-        t!("summary.options_top_level", threshold = threshold)
+        t!(
+            "summary.options_top_level",
+            hasher = hasher,
+            threshold = threshold
+        )
     };
     let _ = writeln!(
         out,
@@ -139,7 +175,7 @@ fn write_group(out: &mut String, root: &Path, analysis: &Analysis, number: usize
             match member.distance {
                 Some(distance) => t!(
                     "member.similar",
-                    percent = (similarity(distance) * 100.0).round(),
+                    percent = (analysis.similarity(distance) * 100.0).round(),
                     distance = distance
                 )
                 .into_owned(),

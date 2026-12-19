@@ -7,7 +7,7 @@ mod report;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
-use args::Command;
+use args::{Command, Resolved};
 
 // 文字放在 locales/cli.yml
 rust_i18n::i18n!("locales", fallback = "zh-TW");
@@ -23,18 +23,33 @@ fn main() -> ExitCode {
         }
     };
 
-    let (folder, options) = match command {
+    let args = match command {
         Command::Help => {
             println!("{}", report::usage());
             return ExitCode::SUCCESS;
         }
-        Command::Analyze { folder, options } => (folder, options),
+        Command::Analyze(args) => args,
+    };
+    let Resolved {
+        folder,
+        options,
+        hasher,
+    } = match args.resolve() {
+        Ok(resolved) => resolved,
+        Err(error) => {
+            eprintln!("{}", report::args_error(&error));
+            return ExitCode::from(2);
+        }
     };
 
     let progress = progress::ProgressLine::new();
-    let result = pxcheck_core::analyze(&folder, &options, &AtomicBool::new(false), &|event| {
-        progress.update(event)
-    });
+    let result = pxcheck_core::analyze(
+        &folder,
+        &options,
+        hasher.as_ref(),
+        &AtomicBool::new(false),
+        &|event| progress.update(event),
+    );
     progress.finish();
 
     match result {
