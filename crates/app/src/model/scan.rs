@@ -1,22 +1,26 @@
-//! 掃描工作階段：選定的資料夾、設定、分析的狀態與結果、目前選取的群組。
+//! 掃描工作階段：選定的資料夾、設定、分析的狀態與結果、目前選取的群組、
+//! 使用者的保留／刪除標記，以及把標記刪除的檔案移到資源回收筒。
 //!
 //! 這裡只保存狀態、執行工作，不產生任何介面文字；錯誤以型別保存，
 //! 由畫面在顯示時翻譯，切換語系後就能以新語言重新顯示。
 
 use std::io;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use gpui_kit::{AppContext as _, Context, Entity, SharedString, Task};
+use gpui_kit::{AppContext as _, Context, Entity, EventEmitter, SharedString, Task};
 use pxcheck_core::perceptual::{self, PerceptualHasher};
 use pxcheck_core::{
     AnalyzeOptions, Group, Progress, ScanOptions, Sensitivity, analyze, find_groups,
 };
 
+use super::disposal::{DisposalJob, DisposalSummary, Finished};
 use super::progress::ProgressRelay;
 use super::results::ScanResults;
+use super::review::{DisposalPlan, GroupAction, Mark, Marks};
 use super::thumbnails::Thumbnails;
 
 /// 畫面更新進度的間隔。
@@ -41,6 +45,19 @@ pub enum ScanState {
     Done,
     Cancelled,
     Failed(ScanError),
+    /// 正在把標記刪除的檔案移到資源回收筒。
+    Disposing {
+        done: usize,
+        total: usize,
+    },
+}
+
+/// 需要畫面回應的事件。
+pub enum ScanEvent {
+    /// 移到資源回收筒完成（或中途停止）。
+    Disposed(Rc<DisposalSummary>),
+    /// 無法開始處理。
+    DisposalNotStarted(Rc<io::Error>),
 }
 
 /// 右側內容區顯示的項目。
@@ -63,6 +80,12 @@ impl Drop for Run {
     }
 }
 
+/// 進行中的移到資源回收筒。
+struct Disposal {
+    job: DisposalJob,
+    _poll: Task<()>,
+}
+
 pub struct Scan {
     folder: Option<PathBuf>,
     recursive: bool,
@@ -72,9 +95,13 @@ pub struct Scan {
     results: Option<ScanResults>,
     selection: Option<Selection>,
     thumbnails: Entity<Thumbnails>,
+    marks: Marks,
     run: Option<Run>,
     regroup: Option<Task<()>>,
+    disposal: Option<Disposal>,
 }
+
+impl EventEmitter<ScanEvent> for Scan {}
 
 impl Scan {
     pub fn new(cx: &mut Context<Self>) -> Self {
@@ -87,8 +114,10 @@ impl Scan {
             results: None,
             selection: None,
             thumbnails: cx.new(|_| Thumbnails::default()),
+            marks: Marks::default(),
             run: None,
             regroup: None,
+            disposal: None,
         }
     }
 
@@ -108,8 +137,16 @@ impl Scan {
         &self.state
     }
 
-    pub fn is_running(&self) -> bool {
-        matches!(self.state, ScanState::Running(_))
+    /// 正在分析或移動檔案。這段期間不能換資料夾或改設定。
+    pub fn is_busy(&self) -> bool {
+        matches!(
+            self.state,
+            ScanState::Running(_) | ScanState::Disposing { .. }
+        )
+    }
+
+    fn is_disposing(&self) -> bool {
+        matches!(self.state, ScanState::Disposing { .. })
     }
 
     /// 分析完成時的結果。
@@ -135,17 +172,30 @@ impl Scan {
         &self.thumbnails
     }
 
-    /// 選定資料夾並開始分析。
+    pub fn marks(&self) -> &Marks {
+        &self.marks
+    }
+
+    /// 選定資料夾並開始分析。換成別的資料夾時清除所有標記。
     pub fn open(&mut self, folder: PathBuf, cx: &mut Context<Self>) {
+        if self.is_disposing() {
+            return;
+        }
+        if self.folder.as_ref() != Some(&folder) {
+            self.marks.clear();
+        }
         self.folder = Some(folder);
         self.rescan(cx);
     }
 
-    /// 重新分析目前的資料夾，取代進行中的分析。
+    /// 重新分析目前的資料夾，取代進行中的分析。標記會保留。
     pub fn rescan(&mut self, cx: &mut Context<Self>) {
         let Some(folder) = self.folder.clone() else {
             return;
         };
+        if self.is_disposing() {
+            return;
+        }
         self.run = None;
         self.regroup = None;
         self.results = None;
@@ -209,18 +259,26 @@ impl Scan {
         cx.notify();
     }
 
-    /// 取消進行中的分析。
+    /// 取消進行中的分析；移動檔案時在目前的檔案處理完後停止。
     pub fn cancel(&mut self, cx: &mut Context<Self>) {
-        if self.is_running() {
-            self.run = None;
-            self.state = ScanState::Cancelled;
-            cx.notify();
+        match self.state {
+            ScanState::Running(_) => {
+                self.run = None;
+                self.state = ScanState::Cancelled;
+                cx.notify();
+            }
+            ScanState::Disposing { .. } => {
+                if let Some(disposal) = &self.disposal {
+                    disposal.job.cancel();
+                }
+            }
+            _ => {}
         }
     }
 
     /// 切換是否包含子資料夾。已選資料夾時會重新分析。
     pub fn set_recursive(&mut self, recursive: bool, cx: &mut Context<Self>) {
-        if self.recursive == recursive {
+        if self.recursive == recursive || self.is_disposing() {
             return;
         }
         self.recursive = recursive;
@@ -233,7 +291,7 @@ impl Scan {
 
     /// 切換寬嚴程度。已有結果時只重新分組，不需要重新讀檔。
     pub fn set_sensitivity(&mut self, sensitivity: Sensitivity, cx: &mut Context<Self>) {
-        if self.sensitivity == sensitivity {
+        if self.sensitivity == sensitivity || self.is_disposing() {
             return;
         }
         self.sensitivity = sensitivity;
@@ -247,6 +305,150 @@ impl Scan {
             self.load_thumbnails(cx);
             cx.notify();
         }
+    }
+
+    /// 設定一張圖的決定；`None` 表示清除。
+    pub fn mark(&mut self, path: &Path, mark: Option<Mark>, cx: &mut Context<Self>) {
+        if self.results().is_some() {
+            self.marks.set(path, mark);
+            cx.notify();
+        }
+    }
+
+    /// 對整組做決定。保留建議的或全部保留之後跳到下一組，方便逐組檢查。
+    pub fn mark_group(&mut self, index: usize, action: GroupAction, cx: &mut Context<Self>) {
+        let (ScanState::Done, Some(results)) = (&self.state, &self.results) else {
+            return;
+        };
+        let Some(group) = results.group(index) else {
+            return;
+        };
+        self.marks.apply(group, results, action);
+        let next = index + 1;
+        if action != GroupAction::Clear && next < results.groups().len() {
+            self.select(Selection::Group(next), cx);
+        }
+        cx.notify();
+    }
+
+    /// 所有還沒處理過、內容完全相同的群組：保留建議的那張，其餘標記刪除。
+    pub fn resolve_identical(&mut self, cx: &mut Context<Self>) {
+        let (ScanState::Done, Some(results)) = (&self.state, &self.results) else {
+            return;
+        };
+        if self.marks.resolve_identical(results) > 0 {
+            cx.notify();
+        }
+    }
+
+    /// 目前標記刪除的檔案。
+    pub fn disposal_plan(&self) -> Option<DisposalPlan> {
+        let plan = self.marks.plan(self.results()?);
+        (!plan.is_empty()).then_some(plan)
+    }
+
+    /// 把 `plan` 中的檔案移到資源回收筒。完成後以剩下的圖片重新分組，並發出
+    /// [`ScanEvent::Disposed`]。
+    pub fn dispose(&mut self, plan: &DisposalPlan, cx: &mut Context<Self>) {
+        let Some(results) = self.results() else {
+            return;
+        };
+        if plan.is_empty() {
+            return;
+        }
+        let images = results.images().clone();
+        let threshold = self.sensitivity.threshold(self.hasher.as_ref());
+        let job = match DisposalJob::start(plan.items.clone(), images, threshold) {
+            Ok(job) => job,
+            Err(err) => {
+                cx.emit(ScanEvent::DisposalNotStarted(Rc::new(err)));
+                return;
+            }
+        };
+
+        // 處理完會以新的門檻重新分組
+        self.regroup = None;
+        self.state = ScanState::Disposing {
+            done: 0,
+            total: job.total(),
+        };
+        let poll = cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(PROGRESS_INTERVAL).await;
+                let polling = this.update(cx, |this, cx| this.poll_disposal(cx));
+                if !matches!(polling, Ok(true)) {
+                    break;
+                }
+            }
+        });
+        self.disposal = Some(Disposal { job, _poll: poll });
+        cx.notify();
+    }
+
+    /// 更新進度；完成時套用結果。回傳是否還要繼續檢查。
+    fn poll_disposal(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(disposal) = &self.disposal else {
+            return false;
+        };
+        if let Some(finished) = disposal.job.take_finished() {
+            self.disposal = None;
+            self.finish_disposal(finished, cx);
+            return false;
+        }
+        let current = disposal.job.done();
+        if let ScanState::Disposing { done, .. } = &mut self.state
+            && *done != current
+        {
+            *done = current;
+            cx.notify();
+        }
+        true
+    }
+
+    fn finish_disposal(&mut self, finished: Finished, cx: &mut Context<Self>) {
+        let Finished {
+            summary,
+            removed,
+            images,
+            groups,
+            threshold,
+        } = finished;
+
+        // 盡量停在原本看的那組；那組已經不在時停在同樣的位置
+        let previous = match self.selection {
+            Some(Selection::Group(index)) => self.results.as_ref().and_then(|results| {
+                let group = results.group(index)?;
+                let keep = results.image(group.keep()).file.path.clone();
+                Some((index, keep))
+            }),
+            _ => None,
+        };
+
+        if let Some(results) = &mut self.results {
+            results.remove_files(&removed, images, groups, threshold);
+        }
+        for path in &removed {
+            self.marks.set(path, None);
+        }
+        self.state = ScanState::Done;
+
+        if self.selection != Some(Selection::Failures)
+            && let Some(results) = &self.results
+        {
+            let count = results.groups().len();
+            self.selection = previous
+                .and_then(|(index, keep)| {
+                    results
+                        .group_containing_path(&keep)
+                        .or(Some(index.min(count.saturating_sub(1))))
+                })
+                .or(Some(0))
+                .filter(|_| count > 0)
+                .map(Selection::Group);
+        }
+        self.load_thumbnails(cx);
+        cx.emit(ScanEvent::Disposed(Rc::new(summary)));
+        cx.notify();
     }
 
     /// 記錄在開始分析前就發生的錯誤（例如資料夾選擇視窗無法開啟）。

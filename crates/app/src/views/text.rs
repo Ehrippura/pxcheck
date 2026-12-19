@@ -2,10 +2,10 @@
 
 use std::io;
 
-use pxcheck_core::{FailureKind, GroupKind, GroupMember, Progress, Sensitivity};
+use pxcheck_core::{DisposeError, FailureKind, GroupKind, GroupMember, Progress, Sensitivity};
 use rust_i18n::t;
 
-use crate::model::{ScanError, ScanResults};
+use crate::model::{GroupMarks, LogStatus, ScanError, ScanResults};
 
 /// 常見的 I/O 錯誤使用自己的翻譯，不直接顯示作業系統的訊息，
 /// 因為那會跟著系統語言（例如日文 Windows 會顯示日文）。
@@ -30,6 +30,58 @@ pub fn failure_reason(kind: &FailureKind) -> String {
         FailureKind::Unsupported(_) => t!("failures.unsupported").into_owned(),
         FailureKind::TooLarge => t!("failures.too_large").into_owned(),
         FailureKind::Corrupt(_) => t!("failures.corrupt").into_owned(),
+    }
+}
+
+/// 沒有移到資源回收筒的原因。平台的錯誤說明可能是系統語言，只附在後面。
+pub fn dispose_error(error: &DisposeError) -> String {
+    match error {
+        DisposeError::NotFound => t!("dispose.not_found").into_owned(),
+        DisposeError::Changed => t!("dispose.changed").into_owned(),
+        DisposeError::NoKeptFile => t!("dispose.no_kept_file").into_owned(),
+        DisposeError::Io(err) if err.kind() == io::ErrorKind::PermissionDenied => {
+            t!("dispose.permission_denied").into_owned()
+        }
+        DisposeError::Io(err) => t!("dispose.io", detail = err).into_owned(),
+        DisposeError::Failed(detail) => t!("dispose.failed", detail = detail).into_owned(),
+    }
+}
+
+pub fn log_status(status: &LogStatus) -> String {
+    match status {
+        LogStatus::Written(path) => t!("result.log", path = path.display()).into_owned(),
+        LogStatus::NoLocation => t!("result.log_no_location").into_owned(),
+        LogStatus::Failed(path, err) => {
+            t!("result.log_failed", path = path.display(), detail = err).into_owned()
+        }
+    }
+}
+
+/// 群組清單中顯示的處理狀態；還沒處理時為 `None`。
+pub fn group_marks(marks: GroupMarks) -> Option<String> {
+    if marks.deleting > 0 {
+        Some(t!("list.deleting", count = marks.deleting).into_owned())
+    } else if marks.marked == marks.total {
+        Some(t!("list.all_kept").into_owned())
+    } else if marks.marked > 0 {
+        Some(
+            t!(
+                "list.partly_marked",
+                marked = marks.marked,
+                total = marks.total
+            )
+            .into_owned(),
+        )
+    } else {
+        None
+    }
+}
+
+/// 分析的進度，以及能算出比例時的完成比例（0.0 ~ 1.0）。
+pub fn progress_fraction(progress: Option<Progress>) -> Option<f32> {
+    match progress {
+        Some(Progress::Hashing { done, total }) if total > 0 => Some(done as f32 / total as f32),
+        _ => None,
     }
 }
 

@@ -13,6 +13,7 @@ use crate::model::Scan;
 use super::text;
 
 /// 頂端工具列：選擇資料夾、目前的資料夾、掃描選項、重新掃描／取消。
+/// 分析或移動檔案期間只能取消，其他設定暫時停用。
 #[derive(IntoElement)]
 pub struct Toolbar {
     scan: Entity<Scan>,
@@ -34,19 +35,21 @@ impl RenderOnce for Toolbar {
         };
         let recursive = state.recursive();
         let current = state.sensitivity();
-        let running = state.is_running();
+        let busy = state.is_busy();
         let has_folder = state.folder().is_some();
 
         let scan = self.scan.clone();
         let pick_button = Button::new("pick-folder")
             .primary()
             .label(t!("toolbar.pick_folder").into_owned())
+            .disabled(busy)
             .on_click(move |_, _, cx| commands::pick_folder(scan.clone(), cx));
 
         let scan = self.scan.clone();
         let recursive_box = Checkbox::new("recursive")
             .label(t!("toolbar.recursive").into_owned())
             .checked(recursive)
+            .disabled(busy)
             .on_click(move |checked, _, cx| {
                 scan.update(cx, |scan, cx| scan.set_recursive(*checked, cx))
             });
@@ -60,6 +63,7 @@ impl RenderOnce for Toolbar {
                     .label(text::sensitivity(option))
                     .tooltip(text::sensitivity_tip(option))
                     .selected(option == current)
+                    .disabled(busy)
             }))
             .on_click(move |clicked: &Vec<usize>, _, cx| {
                 if let Some(&index) = clicked.first() {
@@ -69,7 +73,7 @@ impl RenderOnce for Toolbar {
             });
 
         let scan = self.scan.clone();
-        let action = if running {
+        let action = if busy {
             Button::new("cancel")
                 .label(t!("toolbar.cancel").into_owned())
                 .on_click(move |_, _, cx| scan.update(cx, |scan, cx| scan.cancel(cx)))

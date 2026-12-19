@@ -17,8 +17,12 @@ image = { version = "0.25", default-features = false, features = [
     "tiff",
 ] }
 image_hasher = "4.0"
+# 操作記錄的本地時間；與 gpui-kit 使用同一版
+jiff = "1.1"
 rayon = "1.12"
 thiserror = "2"
+# 移到資源回收筒。crates.io 標示為無人維護，只在 dispose.rs 中使用，必要時可替換
+trash = "5.4"
 walkdir = "3.1"
 
 [dev-dependencies]

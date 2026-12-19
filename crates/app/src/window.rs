@@ -17,7 +17,10 @@ pub fn open_main_window(cx: &mut App) {
         ..Default::default()
     };
 
-    gpui_kit::open_window(options, cx, |_, cx| cx.new(MainView::new)).detach_and_log_err(cx);
+    gpui_kit::open_window(options, cx, |window, cx| {
+        cx.new(|cx| MainView::new(window, cx))
+    })
+    .detach_and_log_err(cx);
 }
 
 /// 關閉最後一個視窗時結束程式（Windows、Linux 預設不會自動結束）。

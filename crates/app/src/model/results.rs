@@ -1,5 +1,6 @@
-//! 一次分析的結果，以及換門檻後的重新分組。
+//! 一次分析的結果，以及換門檻後的重新分組、移走檔案後的更新。
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -58,11 +59,34 @@ impl ScanResults {
         self.threshold = threshold;
     }
 
+    /// 移走部分檔案後，換成剩下的圖片與重新分組的結果。
+    pub fn remove_files(
+        &mut self,
+        removed: &HashSet<PathBuf>,
+        images: Vec<ImageRecord>,
+        groups: Vec<Group>,
+        threshold: u32,
+    ) {
+        self.images = Arc::new(images);
+        self.set_groups(groups, threshold);
+        self.failures
+            .retain(|failure| !removed.contains(&failure.path));
+    }
+
     /// 包含指定圖片的群組。
     pub fn group_containing(&self, image: usize) -> Option<usize> {
         self.groups
             .iter()
             .position(|group| group.members.iter().any(|member| member.index == image))
+    }
+
+    /// 包含指定檔案的群組。
+    pub fn group_containing_path(&self, path: &Path) -> Option<usize> {
+        let image = self
+            .images
+            .iter()
+            .position(|image| image.file.path == path)?;
+        self.group_containing(image)
     }
 
     /// 群組成員的檔案路徑，依成員順序（建議保留的在前）。

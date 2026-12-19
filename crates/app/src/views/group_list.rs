@@ -1,4 +1,5 @@
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use pxcheck_core::GroupKind;
@@ -11,7 +12,8 @@ use super::text;
 const ROW_HEIGHT: f32 = 56.;
 pub const LIST_WIDTH: f32 = 300.;
 
-/// 左側的群組清單。只繪製看得到的列，群組很多時也不會變慢。
+/// 左側的群組清單：上方是處理進度與一鍵處理完全相同的群組，下方是各組。
+/// 只繪製看得到的列，群組很多時也不會變慢。
 #[derive(IntoElement)]
 pub struct GroupList {
     scan: Entity<Scan>,
@@ -27,100 +29,144 @@ impl GroupList {
 impl RenderOnce for GroupList {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        let count = self
-            .scan
-            .read(cx)
-            .results()
-            .map_or(0, |results| results.groups().len());
+        let state = self.scan.read(cx);
+        let (count, touched, identical_untouched) = state.results().map_or((0, 0, 0), |results| {
+            let (touched, identical_untouched) = state.marks().progress(results);
+            (results.groups().len(), touched, identical_untouched)
+        });
+
         let scan = self.scan.clone();
-
-        div()
-            .w(px(LIST_WIDTH))
-            .h_full()
-            .flex_none()
-            .border_r_1()
+        let header = h_flex()
+            .h(px(40.))
+            .px_3()
+            .gap_2()
+            .border_b_1()
             .border_color(theme.border)
+            .text_sm()
             .child(
-                uniform_list("groups", count, move |range, _, cx| {
-                    let state = scan.read(cx);
-                    let Some(results) = state.results() else {
-                        return Vec::new();
+                div()
+                    .flex_1()
+                    .text_color(theme.muted_foreground)
+                    .child(t!("list.progress", done = touched, total = count).into_owned()),
+            )
+            .when(identical_untouched > 0, |this| {
+                this.child(
+                    Button::new("resolve-identical")
+                        .ghost()
+                        .small()
+                        .label(t!("list.resolve_identical").into_owned())
+                        .tooltip(
+                            t!("list.resolve_identical_tip", count = identical_untouched)
+                                .into_owned(),
+                        )
+                        .on_click(move |_, _, cx| {
+                            scan.update(cx, |scan, cx| scan.resolve_identical(cx))
+                        }),
+                )
+            });
+
+        let scan = self.scan.clone();
+        let rows = uniform_list("groups", count, move |range, _, cx| {
+            let state = scan.read(cx);
+            let Some(results) = state.results() else {
+                return Vec::new();
+            };
+            let selected = state.selection();
+            let theme = cx.theme();
+
+            range
+                .filter_map(|index| {
+                    let group = results.group(index)?;
+                    let keep = results.image(group.keep());
+                    let name = keep
+                        .file
+                        .path
+                        .file_name()
+                        .map(|name| name.to_string_lossy().into_owned())
+                        .unwrap_or_default();
+                    let marks = state.marks().group_marks(group, results);
+                    let status_color = if marks.deleting > 0 {
+                        theme.danger
+                    } else {
+                        theme.success
                     };
-                    let selected = state.selection();
-                    let theme = cx.theme();
+                    let is_selected = selected == Some(Selection::Group(index));
+                    let kind_color = match group.kind {
+                        GroupKind::Identical => theme.warning,
+                        GroupKind::Similar => theme.info,
+                    };
+                    let scan = scan.clone();
 
-                    range
-                        .filter_map(|index| {
-                            let group = results.group(index)?;
-                            let keep = results.image(group.keep());
-                            let name = keep
-                                .file
-                                .path
-                                .file_name()
-                                .map(|name| name.to_string_lossy().into_owned())
-                                .unwrap_or_default();
-                            let is_selected = selected == Some(Selection::Group(index));
-                            let kind_color = match group.kind {
-                                GroupKind::Identical => theme.warning,
-                                GroupKind::Similar => theme.info,
-                            };
-                            let scan = scan.clone();
-
-                            Some(
-                                v_flex()
-                                    .id(index)
-                                    .w_full()
-                                    .h(px(ROW_HEIGHT))
-                                    .px_3()
-                                    .justify_center()
-                                    .gap_0p5()
-                                    .border_b_1()
-                                    .border_color(theme.border)
-                                    .when(is_selected, |row| row.bg(theme.list_active))
-                                    .when(!is_selected, |row| {
-                                        row.hover(|row| row.bg(theme.list_hover))
-                                    })
-                                    .cursor_pointer()
-                                    .on_click(move |_, _, cx| {
-                                        scan.update(cx, |scan, cx| {
-                                            scan.select(Selection::Group(index), cx)
-                                        })
-                                    })
+                    Some(
+                        v_flex()
+                            .id(index)
+                            .w_full()
+                            .h(px(ROW_HEIGHT))
+                            .px_3()
+                            .justify_center()
+                            .gap_0p5()
+                            .border_b_1()
+                            .border_color(theme.border)
+                            .when(is_selected, |row| row.bg(theme.list_active))
+                            .when(!is_selected, |row| {
+                                row.hover(|row| row.bg(theme.list_hover))
+                            })
+                            .cursor_pointer()
+                            .on_click(move |_, _, cx| {
+                                scan.update(cx, |scan, cx| scan.select(Selection::Group(index), cx))
+                            })
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .text_sm()
                                     .child(
-                                        h_flex()
-                                            .gap_2()
-                                            .text_sm()
-                                            .child(div().font_weight(FontWeight::SEMIBOLD).child(
-                                                t!("group.number", number = index + 1).into_owned(),
-                                            ))
-                                            .child(
-                                                div()
-                                                    .text_color(kind_color)
-                                                    .child(text::group_kind(group.kind)),
-                                            )
-                                            .child(div().flex_1())
-                                            .child(
-                                                div().text_color(theme.muted_foreground).child(
-                                                    t!("group.count", count = group.members.len())
-                                                        .into_owned(),
-                                                ),
-                                            ),
+                                        div().font_weight(FontWeight::SEMIBOLD).child(
+                                            t!("group.number", number = index + 1).into_owned(),
+                                        ),
                                     )
                                     .child(
                                         div()
-                                            .text_xs()
+                                            .text_color(kind_color)
+                                            .child(text::group_kind(group.kind)),
+                                    )
+                                    .child(div().flex_1())
+                                    .child(div().text_color(theme.muted_foreground).child(
+                                        t!("group.count", count = group.members.len()).into_owned(),
+                                    )),
+                            )
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .text_xs()
+                                    .child(
+                                        div()
+                                            .flex_1()
+                                            .min_w_0()
                                             .text_color(theme.muted_foreground)
                                             .overflow_hidden()
                                             .text_ellipsis()
                                             .whitespace_nowrap()
                                             .child(name),
-                                    ),
-                            )
-                        })
-                        .collect()
+                                    )
+                                    .children(text::group_marks(marks).map(|status| {
+                                        div().flex_none().text_color(status_color).child(status)
+                                    })),
+                            ),
+                    )
                 })
-                .track_scroll(&self.scroll)
-                .size_full(),
-            )
+                .collect()
+        })
+        .track_scroll(&self.scroll)
+        .flex_1()
+        .min_h_0();
+
+        v_flex()
+            .w(px(LIST_WIDTH))
+            .h_full()
+            .flex_none()
+            .border_r_1()
+            .border_color(theme.border)
+            .child(header)
+            .child(rows)
     }
 }

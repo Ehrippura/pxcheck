@@ -1,4 +1,4 @@
-//! 使用者操作的流程：串起系統對話框與狀態模型，讓畫面只負責觸發。
+//! 選擇要檢查的資料夾。
 
 use gpui_kit::{App, Entity, PathPromptOptions, SharedString};
 use rust_i18n::t;

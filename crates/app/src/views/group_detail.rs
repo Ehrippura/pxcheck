@@ -1,30 +1,36 @@
+use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
+use gpui_kit::component::{ActiveTheme as _, Sizable as _, h_flex, v_flex};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use pxcheck_core::Group;
 use rust_i18n::t;
 
-use crate::model::{ScanResults, Thumbnails};
+use crate::model::{GroupAction, Scan};
 
 use super::image_card::{CardRole, ImageCard};
 use super::text;
 
-/// 右側內容區：選取的群組中每張圖的卡片。
+/// 右側內容區：選取的群組中每張圖的卡片，以及對整組的操作。
 #[derive(IntoElement)]
 pub struct GroupDetail {
-    number: usize,
-    cards: Vec<ImageCard>,
+    index: usize,
     header: String,
+    marked: bool,
+    cards: Vec<ImageCard>,
+    scan: Entity<Scan>,
 }
 
 impl GroupDetail {
     /// `index` 是群組在清單中的位置（從 0 開始）。
-    pub fn new(
-        index: usize,
-        group: &Group,
-        results: &ScanResults,
-        thumbnails: &Thumbnails,
-    ) -> Self {
+    pub fn new(index: usize, group: &Group, scan: Entity<Scan>, cx: &App) -> Self {
+        let state = scan.read(cx);
+        let results = state
+            .results()
+            .expect("group detail is only shown with results");
+        let thumbnails = state.thumbnails().read(cx);
+        let marks = state.marks();
+
         let header = t!(
             "group.header",
             number = index + 1,
@@ -48,7 +54,6 @@ impl GroupDetail {
                 } else {
                     CardRole::Similar
                 };
-                let folder = results.folder_label(path);
                 let size = text::size(image.file.size);
                 let details = match image.dimensions {
                     Some((width, height)) => format!("{width}×{height} · {size}"),
@@ -56,23 +61,29 @@ impl GroupDetail {
                 };
 
                 ImageCard {
+                    id: member.index,
+                    path: path.clone(),
                     role,
                     relation: text::member_relation(member, is_keep, results),
                     name: path
                         .file_name()
                         .map(|name| name.to_string_lossy().into_owned())
                         .unwrap_or_default(),
-                    folder,
+                    folder: results.folder_label(path),
                     details,
                     thumbnail: thumbnails.get(path).cloned(),
+                    mark: marks.get(path),
+                    scan: scan.clone(),
                 }
             })
             .collect();
 
         Self {
-            number: index,
-            cards,
+            index,
             header,
+            marked: !marks.group_marks(group, results).is_untouched(),
+            cards,
+            scan: scan.clone(),
         }
     }
 }
@@ -80,28 +91,67 @@ impl GroupDetail {
 impl RenderOnce for GroupDetail {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
-        v_flex()
-            .flex_1()
-            .min_w_0()
-            .h_full()
+        let index = self.index;
+        let action = |id: &'static str, label: String, action: GroupAction| {
+            let scan = self.scan.clone();
+            Button::new(id)
+                .small()
+                .label(label)
+                .on_click(move |_, _, cx| {
+                    scan.update(cx, |scan, cx| scan.mark_group(index, action, cx))
+                })
+        };
+
+        let header = h_flex()
+            .px_4()
+            .py_2()
+            .gap_2()
+            .border_b_1()
+            .border_color(theme.border)
             .child(
-                h_flex()
-                    .px_4()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(theme.border)
+                div()
+                    .flex_1()
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(self.header),
             )
+            .when(self.marked, |this| {
+                this.child(
+                    action(
+                        "clear-marks",
+                        t!("group.clear").into_owned(),
+                        GroupAction::Clear,
+                    )
+                    .ghost(),
+                )
+            })
             .child(
-                div().flex_1().min_h_0().overflow_hidden().child(
-                    v_flex()
-                        .size_full()
-                        // 每個群組各自的捲動位置，切換群組時從頂端開始
-                        .id(("group-detail", self.number))
-                        .overflow_y_scrollbar()
-                        .child(div().p_4().flex().flex_wrap().gap_4().children(self.cards)),
-                ),
+                action(
+                    "keep-all",
+                    t!("group.keep_all").into_owned(),
+                    GroupAction::KeepAll,
+                )
+                .outline()
+                .tooltip(t!("group.keep_all_tip").into_owned()),
             )
+            .child(
+                action(
+                    "keep-suggested",
+                    t!("group.keep_suggested").into_owned(),
+                    GroupAction::KeepSuggested,
+                )
+                .primary()
+                .tooltip(t!("group.keep_suggested_tip").into_owned()),
+            );
+
+        v_flex().flex_1().min_w_0().h_full().child(header).child(
+            div().flex_1().min_h_0().overflow_hidden().child(
+                v_flex()
+                    .size_full()
+                    // 每個群組各自的捲動位置，切換群組時從頂端開始
+                    .id(("group-detail", self.index))
+                    .overflow_y_scrollbar()
+                    .child(div().p_4().flex().flex_wrap().gap_4().children(self.cards)),
+            ),
+        )
     }
 }

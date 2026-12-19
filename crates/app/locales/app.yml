@@ -62,6 +62,8 @@ progress:
     zh-TW: 分析中 %{done} / %{total}
   grouping:
     zh-TW: 比對中…
+  disposing:
+    zh-TW: 移到資源回收筒 %{done} / %{total}
 
 group:
   number:
@@ -74,6 +76,31 @@ group:
     zh-TW: "%{count} 張"
   header:
     zh-TW: "群組 #%{number} · %{kind} · %{count} 張"
+  keep_suggested:
+    zh-TW: 只保留建議的
+  keep_suggested_tip:
+    zh-TW: 保留 ★ 那張，其餘標記刪除，然後跳到下一組
+  keep_all:
+    zh-TW: 全部保留
+  keep_all_tip:
+    zh-TW: 不是重複，全部保留，然後跳到下一組
+  clear:
+    zh-TW: 清除標記
+
+# 群組清單上方的處理進度與每一列的處理狀態
+list:
+  progress:
+    zh-TW: 已處理 %{done} / %{total} 組
+  resolve_identical:
+    zh-TW: 一鍵處理完全相同的
+  resolve_identical_tip:
+    zh-TW: "%{count} 組內容完全相同的群組：保留建議的那張，其餘標記刪除。已經處理過的群組不會改變。"
+  deleting:
+    zh-TW: 刪除 %{count} 張
+  all_kept:
+    zh-TW: 全部保留
+  partly_marked:
+    zh-TW: 已標記 %{marked} / %{total}
 
 member:
   keep:
@@ -84,6 +111,19 @@ member:
     zh-TW: 相似度 %{percent}%（距離 %{distance}）
   undecodable:
     zh-TW: 無法解析圖片
+
+# 每張圖的保留／刪除
+mark:
+  keep:
+    zh-TW: 保留
+  delete:
+    zh-TW: 刪除
+
+card:
+  open:
+    zh-TW: 用預設程式開啟（也可以雙擊縮圖）
+  reveal:
+    zh-TW: 顯示檔案位置
 
 thumbnail:
   loading:
@@ -112,6 +152,65 @@ failures:
 status:
   summary:
     zh-TW: 共 %{images} 張圖片 · %{groups} 組疑似重複 · 門檻 %{threshold}
+  pending:
+    zh-TW: 已標記刪除 %{count} 張 · %{size}
+  dispose:
+    zh-TW: 移到資源回收筒…
+
+# 移到資源回收筒前的確認
+confirm:
+  title:
+    zh-TW: 移到資源回收筒
+  body:
+    zh-TW: 將 %{count} 張圖片移到資源回收筒，共 %{size}。之後可以從資源回收筒還原。
+  emptied_groups:
+    zh-TW: 注意：其中 %{count} 組的圖片全部標記刪除，這些組不會留下任何一張。
+  more:
+    zh-TW: …以及其他 %{count} 張
+  cancel:
+    zh-TW: 取消
+  ok:
+    zh-TW: 移到資源回收筒
+
+# 移到資源回收筒的結果
+result:
+  title:
+    zh-TW: 已移到資源回收筒
+  title_incomplete:
+    zh-TW: 有些檔案沒有移動
+  done:
+    zh-TW: 已將 %{count} 張圖片移到資源回收筒，共 %{size}。可以從資源回收筒還原。
+  stopped:
+    zh-TW: 已停止，其餘 %{count} 張沒有處理。
+  failed:
+    zh-TW: 以下 %{count} 個檔案沒有移動：
+  log:
+    zh-TW: 操作記錄：%{path}
+  log_no_location:
+    zh-TW: 找不到存放操作記錄的位置，這次沒有寫入記錄。
+  log_failed:
+    zh-TW: 無法寫入操作記錄 %{path}：%{detail}
+  open_log:
+    zh-TW: 開啟操作記錄
+  close:
+    zh-TW: 確定
+  not_started:
+    zh-TW: 無法開始處理，檔案都沒有移動：%{detail}
+
+# 沒有移到資源回收筒的原因
+dispose:
+  not_found:
+    zh-TW: 檔案不見了
+  changed:
+    zh-TW: 檔案在分析後被修改過
+  no_kept_file:
+    zh-TW: 同一組要保留的檔案已經不存在
+  permission_denied:
+    zh-TW: 沒有權限讀取
+  io:
+    zh-TW: 無法讀取：%{detail}
+  failed:
+    zh-TW: 無法移到資源回收筒：%{detail}
 
 error:
   dialog:

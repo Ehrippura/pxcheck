@@ -2,7 +2,8 @@ use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::*;
 use rust_i18n::t;
 
-use crate::model::{Scan, ScanState, Selection};
+use crate::commands;
+use crate::model::{Scan, ScanEvent, ScanState, Selection};
 
 use super::failure_list::FailureList;
 use super::group_detail::GroupDetail;
@@ -13,25 +14,53 @@ use super::status_bar::StatusBar;
 use super::text;
 use super::toolbar::Toolbar;
 
-/// 主視窗的根畫面：持有狀態模型，依狀態組合工具列、內容區與狀態列。
+/// 主視窗的根畫面：持有狀態模型，依狀態組合工具列、內容區與狀態列，
+/// 並在移到資源回收筒完成時顯示結果。
 pub struct MainView {
     scan: Entity<Scan>,
     group_scroll: UniformListScrollHandle,
+    /// 上次讓群組清單捲動到的選取項目。選取改變時（例如處理完一組自動跳到下一組）
+    /// 把清單捲到看得到的位置。
+    followed_selection: Option<Selection>,
     _subscriptions: Vec<Subscription>,
 }
 
 impl MainView {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let scan = cx.new(Scan::new);
         let thumbnails = scan.read(cx).thumbnails().clone();
         let subscriptions = vec![
-            cx.observe(&scan, |_, _, cx| cx.notify()),
+            cx.observe(&scan, |this, scan, cx| {
+                this.follow_selection(scan.read(cx).selection());
+                cx.notify();
+            }),
             cx.observe(&thumbnails, |_, _, cx| cx.notify()),
+            cx.subscribe_in(&scan, window, |_, scan, event, window, cx| match event {
+                ScanEvent::Disposed(summary) => {
+                    commands::show_disposal_result(scan, summary, window, cx)
+                }
+                ScanEvent::DisposalNotStarted(error) => {
+                    commands::show_disposal_not_started(error, window, cx)
+                }
+            }),
         ];
         Self {
             scan,
             group_scroll: UniformListScrollHandle::new(),
+            followed_selection: None,
             _subscriptions: subscriptions,
+        }
+    }
+
+    fn follow_selection(&mut self, selection: Option<Selection>) {
+        if selection == self.followed_selection {
+            return;
+        }
+        self.followed_selection = selection;
+        if let Some(Selection::Group(index)) = selection {
+            // 已經看得到時不會捲動
+            self.group_scroll
+                .scroll_to_item(index, ScrollStrategy::Nearest);
         }
     }
 
@@ -39,7 +68,16 @@ impl MainView {
         let scan = self.scan.read(cx);
         match scan.state() {
             ScanState::Idle => MessagePanel::new(t!("message.idle")).into_any_element(),
-            ScanState::Running(progress) => ProgressPanel::new(*progress).into_any_element(),
+            ScanState::Running(progress) => ProgressPanel::new(
+                text::progress(*progress),
+                text::progress_fraction(*progress),
+            )
+            .into_any_element(),
+            ScanState::Disposing { done, total } => ProgressPanel::new(
+                t!("progress.disposing", done = done, total = total).into_owned(),
+                (*total > 0).then(|| *done as f32 / *total as f32),
+            )
+            .into_any_element(),
             ScanState::Cancelled => MessagePanel::new(t!("message.cancelled"))
                 .hint(t!("message.cancelled_hint"))
                 .into_any_element(),
@@ -57,8 +95,7 @@ impl MainView {
         };
         let detail = match scan.selection() {
             Some(Selection::Group(index)) => results.group(index).map(|group| {
-                let thumbnails = scan.thumbnails().read(cx);
-                GroupDetail::new(index, group, results, thumbnails).into_any_element()
+                GroupDetail::new(index, group, self.scan.clone(), cx).into_any_element()
             }),
             Some(Selection::Failures) => Some(FailureList::new(results).into_any_element()),
             None => None,
