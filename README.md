@@ -4,7 +4,7 @@
 
 ## 功能
 
-目前完成比對核心、命令列工具、GUI 的比對與保留／刪除操作，以及雜湊快取、設定、快捷鍵等改進（M4）。
+目前完成比對核心、命令列工具、GUI 的比對與保留／刪除操作，以及雜湊快取、設定、快捷鍵等改進（M4）。M5（跨平台）進行中：macOS 已實機驗證，Linux 與 Windows 等 CI 執行後確認。
 
 - 選擇資料夾後掃描其中的圖片（可包含子資料夾）
 - 找出內容完全相同的檔案（檔案雜湊）
@@ -12,24 +12,53 @@
 - 依群組顯示疑似重複的圖片，每張圖提供「保留／刪除」按鈕；每組可「只保留建議的」或「全部保留」；內容完全相同的群組可以一鍵處理
 - 群組可依種類、可釋放的空間、張數、路徑排序
 - 在程式內預覽大圖，並可直接標記保留／刪除
-- 確認後把標記刪除的檔案移到資源回收筒，或移到資料夾中的 `_duplicates`，不會永久刪除；移動前確認檔案沒有變動、同組要保留的檔案還在
-- 可以在程式內復原上一次的移動
-- 每個移動與復原的檔案都寫入操作記錄（Windows 上為 `%LOCALAPPDATA%\pxcheck\actions.log`）
+- 確認後把標記刪除的檔案移到資源回收筒（macOS、Linux 為垃圾桶），或移到資料夾中的 `_duplicates`，不會永久刪除；移動前確認檔案沒有變動、同組要保留的檔案還在
+- 可以在程式內復原上一次的移動（macOS 無法在程式內從垃圾桶復原，要在 Finder 的垃圾桶中「還原」）
+- 每個移動與復原的檔案都寫入操作記錄（位置見下面的「資料存放位置」）
 - 雜湊快取：大小與修改時間沒變的圖片不重新讀檔，重新掃描同一資料夾明顯變快
 - 記住設定與上次的資料夾；鍵盤快捷鍵（按 F1 查看）
 
 ## 平台
 
-先以 Windows 為主要開發平台，之後支援 macOS 與 Linux。
+Windows、macOS 15 以上（Apple Silicon）、Linux。GitHub Actions 在三個平台上檢查、測試並打包（`.github/workflows/ci.yml`）。
+
+### 資料存放位置
+
+| | Windows | macOS | Linux |
+|---|---|---|---|
+| 設定 `settings.json` | `%APPDATA%\pxcheck\` | `~/Library/Application Support/pxcheck/` | `~/.config/pxcheck/` |
+| 操作記錄 `actions.log` | `%LOCALAPPDATA%\pxcheck\` | `~/Library/Application Support/pxcheck/` | `~/.local/share/pxcheck/` |
+| 雜湊快取 `cache/` | `%LOCALAPPDATA%\pxcheck\` | `~/Library/Caches/pxcheck/` | `~/.cache/pxcheck/` |
+
+Linux 的位置依 `XDG_CONFIG_HOME`、`XDG_DATA_HOME`、`XDG_CACHE_HOME` 而定。
 
 ## 建置與執行
 
-需要 Rust 1.96 以上。Windows 上需要 MSVC 工具鏈（Visual Studio Build Tools）與 Windows SDK。
+需要 Rust 1.96 以上。
+- Windows：MSVC 工具鏈（Visual Studio Build Tools）與 Windows SDK。
+- macOS：Xcode 或 Command Line Tools。
+- Linux（Debian／Ubuntu）：`sudo apt install pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libvulkan1`，執行時需要支援 Vulkan 的顯示驅動。
 
 ```sh
 cargo run -p pxcheck            # GUI
 cargo run -p pxcheck-cli -- <資料夾>   # 命令列，驗證比對核心用
 cargo test --workspace
+```
+
+### 打包
+
+```sh
+packaging/package.sh   # 建置 release 版，輸出到 dist/
+```
+
+- Windows（在 Git Bash 中執行）：`pxcheck-<版本>-windows-x86_64.zip`
+- macOS：`pxcheck-<版本>-macos-arm64.zip`，內含 `pxcheck.app` 與 `pxcheck-cli`
+- Linux：`pxcheck-<版本>-linux-x86_64.tar.gz`，內含 `pxcheck`、`pxcheck-cli` 與 `pxcheck.desktop`
+
+macOS 的 `pxcheck.app` 沒有以開發者憑證簽署，從網路下載後第一次開啟會顯示「未打開「pxcheck」」，只有「完成」與「丟到垃圾桶」兩個按鈕。按「完成」後，到「系統設定 › 隱私權與安全性」的「安全性」中按「強制打開」；或解壓後執行下面的指令移除下載標記，之後就能直接開啟：
+
+```sh
+xattr -dr com.apple.quarantine pxcheck.app
 ```
 
 ### 命令列工具

@@ -7,6 +7,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use rust_i18n::t;
 
+use crate::i18n::platform_key;
 use crate::model::{
     DisposalMethod, DisposalPlan, DisposalSummary, LogStatus, RestoreSummary, Scan, ScanResults,
     duplicates_dir,
@@ -63,7 +64,9 @@ impl RenderOnce for ConfirmDisposal {
             .map(|root| duplicates_dir(root).display().to_string())
             .unwrap_or_default();
         let description = match current {
-            DisposalMethod::RecycleBin => t!("method.recycle_bin_description").into_owned(),
+            DisposalMethod::RecycleBin => {
+                t!(platform_key("method.recycle_bin_description")).into_owned()
+            }
             DisposalMethod::DuplicatesFolder => {
                 t!("method.duplicates_folder_description", path = folder).into_owned()
             }
@@ -148,7 +151,11 @@ impl DisposalResult {
                 size = size,
                 path = folder.display()
             ),
-            None => t!("result.done", count = summary.disposed, size = size),
+            None => t!(
+                platform_key("result.done"),
+                count = summary.disposed,
+                size = size
+            ),
         }
         .into_owned();
         Self {

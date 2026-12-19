@@ -11,6 +11,7 @@ use gpui_kit::*;
 use rust_i18n::t;
 
 use super::dialog::close_button;
+use crate::i18n::platform_key;
 use crate::model::{DisposalMethod, DisposalSummary, LogStatus, RestoreSummary, Scan};
 use crate::views::{ConfirmDisposal, DisposalResult, RestoreResult, text};
 
@@ -63,7 +64,7 @@ pub fn show_disposal_result(
     let can_undo = state.undoable().is_some();
     let title = match (content.is_complete(), summary.method) {
         (false, _) => t!("result.title_incomplete"),
-        (true, DisposalMethod::RecycleBin) => t!("result.title"),
+        (true, DisposalMethod::RecycleBin) => t!(platform_key("result.title")),
         (true, DisposalMethod::DuplicatesFolder) => t!("result.title_folder"),
     }
     .into_owned();

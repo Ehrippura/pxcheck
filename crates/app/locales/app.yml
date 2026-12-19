@@ -64,8 +64,14 @@ progress:
     zh-TW: 分析中 %{done} / %{total}
   grouping:
     zh-TW: 比對中…
+  # 依平台的文字：<key>.windows／macos／linux，見 i18n::platform_key
   disposing:
-    zh-TW: 移到資源回收筒 %{done} / %{total}
+    windows:
+      zh-TW: 移到資源回收筒 %{done} / %{total}
+    macos:
+      zh-TW: 移到垃圾桶 %{done} / %{total}
+    linux:
+      zh-TW: 移到垃圾桶 %{done} / %{total}
   disposing_folder:
     zh-TW: 移到 _duplicates %{done} / %{total}
   restoring:
@@ -189,6 +195,13 @@ shortcuts:
     zh-TW: 重新掃描
   show:
     zh-TW: 顯示這個說明
+  quit:
+    zh-TW: 結束 pxcheck
+
+# 選單列（macOS）
+menu:
+  quit:
+    zh-TW: 結束 pxcheck
 
 thumbnail:
   loading:
@@ -226,14 +239,31 @@ status:
   undo_tip:
     zh-TW: 把上一次移走的 %{count} 個檔案放回原處
 
-# 移走標記刪除的檔案的方式
+# 移走標記刪除的檔案的方式。
+# 依平台的文字（<key>.windows／macos／linux，見 i18n::platform_key）：Windows 稱「資源回收筒」，
+# macOS 與 Linux 稱「垃圾桶」；macOS 無法在 pxcheck 中復原，要在 Finder 的垃圾桶中「還原」。
 method:
   recycle_bin:
-    zh-TW: 移到資源回收筒
+    windows:
+      zh-TW: 移到資源回收筒
+    macos:
+      zh-TW: 移到垃圾桶
+    linux:
+      zh-TW: 移到垃圾桶
   recycle_bin_action:
-    zh-TW: 移到資源回收筒
+    windows:
+      zh-TW: 移到資源回收筒
+    macos:
+      zh-TW: 移到垃圾桶
+    linux:
+      zh-TW: 移到垃圾桶
   recycle_bin_description:
-    zh-TW: 之後可以從資源回收筒還原，或按狀態列的「復原」。
+    windows:
+      zh-TW: 之後可以從資源回收筒還原，或按狀態列的「復原」。
+    macos:
+      zh-TW: 之後可以在 Finder 的垃圾桶中「還原」。
+    linux:
+      zh-TW: 之後可以從垃圾桶還原，或按狀態列的「復原」。
   duplicates_folder:
     zh-TW: 移到 _duplicates 資料夾
   duplicates_folder_action:
@@ -256,14 +286,26 @@ confirm:
 
 # 移走檔案的結果
 result:
+  # 依平台的文字，見 i18n::platform_key
   title:
-    zh-TW: 已移到資源回收筒
+    windows:
+      zh-TW: 已移到資源回收筒
+    macos:
+      zh-TW: 已移到垃圾桶
+    linux:
+      zh-TW: 已移到垃圾桶
   title_folder:
     zh-TW: 已移到 _duplicates
   title_incomplete:
     zh-TW: 有些檔案沒有移動
+  # 依平台的文字，見 i18n::platform_key
   done:
-    zh-TW: 已將 %{count} 張圖片移到資源回收筒，共 %{size}。可以從資源回收筒還原。
+    windows:
+      zh-TW: 已將 %{count} 張圖片移到資源回收筒，共 %{size}。可以從資源回收筒還原。
+    macos:
+      zh-TW: 已將 %{count} 張圖片移到垃圾桶，共 %{size}。可以在 Finder 的垃圾桶中「還原」。
+    linux:
+      zh-TW: 已將 %{count} 張圖片移到垃圾桶，共 %{size}。可以從垃圾桶還原。
   done_folder:
     zh-TW: 已將 %{count} 張圖片移到 %{path}，共 %{size}。
   stopped:
@@ -297,10 +339,17 @@ restore:
     zh-TW: 以下 %{count} 個檔案沒有放回：
   occupied:
     zh-TW: 原本的位置已經有檔案，沒有覆蓋
+  # 依平台的文字，見 i18n::platform_key
   missing:
-    zh-TW: 找不到移走的檔案（可能已從資源回收筒清除或被移到別處）
+    windows:
+      zh-TW: 找不到移走的檔案（可能已從資源回收筒清除或被移到別處）
+    macos:
+      zh-TW: 找不到移走的檔案（可能已從垃圾桶清除或被移到別處）
+    linux:
+      zh-TW: 找不到移走的檔案（可能已從垃圾桶清除或被移到別處）
+  # 只會在 macOS 上出現
   unsupported:
-    zh-TW: 這個平台不支援從資源回收筒還原
+    zh-TW: 這個平台不支援從垃圾桶還原
   failed_detail:
     zh-TW: 無法放回：%{detail}
 

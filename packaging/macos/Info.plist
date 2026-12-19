@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- pxcheck.app 的 Info.plist。@VERSION@ 由 packaging/package.sh 換成 Cargo.toml 的版本。 -->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh_TW</string>
+	<key>CFBundleDisplayName</key>
+	<string>pxcheck</string>
+	<key>CFBundleExecutable</key>
+	<string>pxcheck</string>
+	<key>CFBundleIdentifier</key>
+	<string>io.github.ehrippura.pxcheck</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>pxcheck</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.photography</string>
+	<!-- 移到垃圾桶使用 macOS 15 起內建的 /usr/bin/trash -->
+	<key>LSMinimumSystemVersion</key>
+	<string>15.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+	<!-- 分析「桌面」「文件」「下載」等資料夾時，系統詢問權限的對話框中顯示的說明 -->
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>pxcheck 需要讀取所選資料夾中的圖片，以找出重複或相似的圖片。</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>pxcheck 需要讀取所選資料夾中的圖片，以找出重複或相似的圖片。</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>pxcheck 需要讀取所選資料夾中的圖片，以找出重複或相似的圖片。</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>pxcheck 需要讀取所選資料夾中的圖片，以找出重複或相似的圖片。</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>pxcheck 需要讀取所選資料夾中的圖片，以找出重複或相似的圖片。</string>
+</dict>
+</plist>

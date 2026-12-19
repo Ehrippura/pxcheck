@@ -11,7 +11,7 @@
 | 感知雜湊 | `image_hasher` 4.0（需 Rust 1.96 以上） | 預設的 pHash（DCT）。演算法以 trait 抽象，可替換，見第 3 節 |
 | 完全相同 | `blake3` | 讀檔時順便對內容算雜湊 |
 | 走訪目錄／平行化 | `walkdir`、`rayon` | |
-| 移到資源回收筒 | `trash` 5.4 | crates.io 標示為 Unmaintained，只在 `dispose/recycle_bin.rs` 中使用並以 `Disposer` trait 包起來，必要時改用 Windows `IFileOperation`。Windows 上只回收、不會永久刪除；Windows 與 Linux 可以從資源回收筒還原 |
+| 移到資源回收筒 | `trash` 5.4（Windows、Linux） | crates.io 標示為 Unmaintained，只在 `dispose/recycle_bin.rs` 中使用並以 `Disposer` trait 包起來，必要時改用 Windows `IFileOperation`。Windows 上只回收、不會永久刪除；Windows 與 Linux 可以從資源回收筒還原。macOS 不使用，改為每個檔案執行一次系統的 `/usr/bin/trash`（macOS 15 起內建），在 Finder 中可以「還原」，但 pxcheck 無法從垃圾桶還原（見 M5 進度） |
 | 操作記錄、快取、設定 | `jiff` 1.1（本地時間）、`dirs` 6（存放位置） | jiff 與 gpui-kit 使用同一版 |
 | 設定檔 | `serde`、`serde_json` | 只在 app 中使用；雜湊快取用自訂的二進位格式，core 不需要 serde |
 
@@ -20,6 +20,11 @@
 ```
 pxcheck/
 ├─ Cargo.toml                 # workspace
+├─ .github/workflows/ci.yml   # 三平台的檢查、測試與打包
+├─ packaging/
+│  ├─ package.sh              # 建置 release 版並依平台打包到 dist/
+│  ├─ macos/Info.plist        # pxcheck.app 的設定
+│  └─ linux/pxcheck.desktop
 ├─ crates/core/               # 比對核心，不依賴 GUI，不產生介面文字
 │  ├─ src/
 │  │  ├─ analyze.rs           # 整體流程：掃描 → 讀檔、解碼、雜湊 → 分組；進度、取消
@@ -37,7 +42,7 @@ pxcheck/
 │  │  ├─ cache.rs             # 雜湊快取（路徑＋大小＋修改時間），存成二進位檔
 │  │  ├─ dispose/             # 移走檔案與復原
 │  │  │  ├─ mod.rs            # Disposer trait、移動前的檢查、dispose_all／restore_all
-│  │  │  ├─ recycle_bin.rs    # 資源回收筒，唯一使用 trash 的檔案
+│  │  │  ├─ recycle_bin.rs    # 資源回收筒；Windows、Linux 用 trash，macOS 執行 /usr/bin/trash
 │  │  │  └─ move_to_folder.rs # 移到指定資料夾（保留子資料夾結構，不覆蓋）
 │  │  ├─ action_log.rs        # 操作記錄
 │  │  ├─ error.rs             # 錯誤型別（由呼叫端翻譯）
@@ -52,8 +57,9 @@ pxcheck/
    ├─ locales/app.yml         # 介面文字（目前只有 zh-TW）
    └─ src/
       ├─ main.rs              # 進入點，只負責初始化
-      ├─ i18n.rs              # 語系設定
+      ├─ i18n.rs              # 語系設定；依平台選翻譯 key（platform_key）
       ├─ keymap.rs            # 動作與快捷鍵的對應、說明清單
+      ├─ menu.rs              # 選單列（macOS）與結束程式
       ├─ window.rs            # 視窗建立與生命週期
       ├─ commands/            # 使用者操作流程（對話框 → 模型）
       │  ├─ folder.rs         # 選擇資料夾
@@ -199,7 +205,7 @@ pub trait PerceptualHasher: Send + Sync {
 - 處理中顯示進度，可以停止（目前的檔案處理完就停）。完成後以剩下的圖片重新分組，並顯示結果：移走幾張、釋放多少空間、沒有移走的檔案與原因、操作記錄的位置。
 - 復原：結果對話框與狀態列有「復原」按鈕，把上一次移走的檔案放回原處，然後重新分析（有雜湊快取，很快）。
   - 原本的位置已經有檔案時不覆蓋；移走的檔案找不到時（例如已從資源回收筒清除）列出原因。
-  - 資源回收筒：從清單中找出原本路徑相同、在移走之後刪除的項目，取最新的一個還原。macOS 無法從垃圾桶還原，不顯示復原按鈕。
+  - 資源回收筒：從清單中找出原本路徑相同、在移走之後刪除的項目，取最新的一個還原。macOS 無法從垃圾桶還原，不顯示復原按鈕，結果中說明可以在 Finder 的垃圾桶中「還原」。
   - 只能復原最後一次，換資料夾或再移一次後就不能復原前一次。
   - 從 `_duplicates` 放回後，因此變空的資料夾會一併移除。
 - 操作記錄：`%LOCALAPPDATA%\pxcheck\actions.log`（其他平台為對應的本機資料夾），每處理一個檔案附加一行 tab 分隔的記錄：時間、方式（recycle-bin／move-to-folder）、結果（ok／skipped／failed／restored／restore-failed）、大小、路徑、目的地或原因。
@@ -209,7 +215,7 @@ pub trait PerceptualHasher: Send + Sync {
 
 ### 快捷鍵
 
-焦點在主畫面時有效（按鈕不會搶走焦點；對話框關閉後焦點回到主畫面）。按 F1 或狀態列的「快捷鍵」顯示清單，按鈕的提示中也會顯示對應的按鍵。
+焦點在主畫面時有效（按鈕不會搶走焦點；對話框關閉後焦點回到主畫面），結束程式例外，任何時候都有效。按 F1 或狀態列的「快捷鍵」顯示清單，按鈕的提示中也會顯示對應的按鍵。
 
 | 按鍵 | 動作 |
 |---|---|
@@ -224,6 +230,7 @@ pub trait PerceptualHasher: Send + Sync {
 | Ctrl+O（macOS 為 Cmd+O） | 選擇資料夾 |
 | F5 | 重新掃描 |
 | F1 | 快捷鍵說明 |
+| Ctrl+Q（macOS 為 Cmd+Q） | 結束程式 |
 
 ## 5. 開發階段
 
@@ -326,14 +333,14 @@ pub trait PerceptualHasher: Send + Sync {
   - 快捷鍵寫成 `secondary-o` 會在啟動時 panic（沒有指定平台時無法解析），改成依平台選 `ctrl-o`／`cmd-o`，並加入測試確認所有快捷鍵都能解析。
   - 從 `_duplicates` 放回後會留下空的資料夾（`_duplicates/副本/`），改成放回後移除因此變空的資料夾。再測一次，復原後 `_duplicates` 整個被移除。
 
-### M5 驗證方式（規劃）
+### M5 驗證方式
 
 完成標準是三平台建置成功，但建置成功看不出 macOS／Linux 上的實際行為，所以分三層驗證。M0～M4 在 Windows 上開發，M5 起改在 macOS 上開發。
 
 **1. GitHub Actions**
 - `windows-latest`、`macos-latest`（Apple Silicon）、`ubuntu-latest` 各一個 job：`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、release 建置並上傳打包好的檔案。
 - Ubuntu 先安裝 gpui 需要的系統套件（Vulkan、Wayland、X11、xkbcommon、fontconfig 等）。
-- 資源回收筒的測試（`--ignored recycle_bin`）在 Windows 與 Linux 上執行；它已用 cfg 排除 macOS。
+- 資源回收筒的測試（`--ignored recycle_bin`）三個平台都執行；macOS 上的版本移到垃圾桶後以已知的路徑取回。
 - 快取編譯結果（gpui 第一次完整建置要好幾分鐘）。私有 repo 的 macOS runner 較耗分鐘數，必要時限制觸發條件。
 
 **2. 依平台而不同的地方**（目前的 `cfg` 都要逐一確認）
@@ -347,14 +354,14 @@ pub trait PerceptualHasher: Send + Sync {
 
 **3. 打包與實機操作**
 - Windows：zip。release 版已不開主控台視窗（`windows_subsystem`），確認圖示與直接執行。
-- macOS：.app（Info.plist、執行檔架構）。不簽署時第一次開啟會被 Gatekeeper 擋下，需在 Finder 按右鍵「開啟」或執行 `xattr -dr com.apple.quarantine pxcheck.app`，要寫進說明。CI 只建 arm64，Intel Mac 需要另外建 x86_64 或 universal。
+- macOS：.app（Info.plist、執行檔架構）。不簽署時第一次開啟會被 Gatekeeper 擋下。macOS 15 起在 Finder 按右鍵「開啟」已不能略過，要到「系統設定 › 隱私權與安全性」的「安全性」中按「強制打開」，或執行 `xattr -dr com.apple.quarantine pxcheck.app`（寫在 README）。CI 只建 arm64，Intel Mac 需要另外建 x86_64 或 universal。
 - Linux：tar.gz 加上 .desktop 檔。
 - macOS 實機檢查清單：
   - 視窗、中文檔名、系統字型正常，Retina 螢幕上清晰。
   - Cmd+O 開啟選擇資料夾的對話框；F1 清單中的按鍵正確。
   - 分析「桌面」「文件」「下載」中的資料夾時，macOS 會要求存取權限：允許後能分析，拒絕時顯示適當的錯誤。
   - 縮圖、預覽、排序、相似度切換。
-  - 移到垃圾桶：文字是「垃圾桶」，檔案在垃圾桶中、可以在 Finder「放回原處」，pxcheck 不顯示復原按鈕。
+  - 移到垃圾桶：文字是「垃圾桶」，檔案在垃圾桶中，pxcheck 不顯示復原按鈕。
   - 移到 `_duplicates` 再復原，檔案都回到原處。
   - 設定、快取、記錄寫到上面的位置；關閉後重新開啟同一資料夾明顯變快。
 - Linux 實機：Windows 開發機上有 WSL2 Ubuntu，可以透過 WSLg 開視窗；或在 macOS 上用 Linux 虛擬機。可能的問題：
@@ -363,12 +370,60 @@ pub trait PerceptualHasher: Send + Sync {
 - Windows 實機：在 Windows 開發機上執行 CI 打包的 zip。M0～M4 用的 UI 自動化腳本（UI Automation 呼叫按鈕、座標點擊、按鍵、截圖）放在暫存資料夾，沒有放進 repo。
 - 測試圖片不在 repo 中：合成圖片用 `cargo run -p pxcheck-core --example make_samples -- <資料夾> [組數]` 產生，實際照片用自己的照片資料夾的複本。
 
+### M5 進度（2026-12-19，macOS 部分）
+
+- 編譯：原本在 macOS 上有 3 個警告（只在 Windows／Linux 使用的還原程式），已移到只在這兩個平台編譯的模組。fmt、clippy（無警告）、67 個測試通過；改用 `/usr/bin/trash` 後為 70 個，另有 macOS 版的垃圾桶測試（`--ignored recycle_bin`）也通過。
+- 平台用語：`i18n::platform_key` 依平台選 `<key>.windows/macos/linux`，測試檢查每個平台 key 都有翻譯。
+- 選單：gpui 不會自動建立選單，原本 Cmd+Q 沒有作用。新增 `menu.rs`（「結束 pxcheck」⌘Q），對話框開啟時也有效；Windows／Linux 為 Ctrl+Q。
+- 打包：.app 為 arm64、最低 macOS 15（Info.plist 的 `LSMinimumSystemVersion` 與建置時的 `MACOSX_DEPLOYMENT_TARGET`）、ad-hoc 簽署；以 `ditto --norsrc --noextattr` 壓縮，否則 zip 中會有 `._` 檔。加上下載標記後 `spctl --assess` 為 rejected。
+- 實機檢查（打包好的 .app）：Retina、中文檔名、Cmd+O、F1、Cmd+Q、預覽、標記、相似度、排序、`_duplicates` 與復原都正常。735 張桌布 GUI 第一次 4.23 秒，重新啟動後開啟上次的資料夾 0.27 秒。
+- 存取權限（「下載項目」）：用 Cmd+O 選資料夾時 macOS 視為同意，自動加入權限，不會詢問。在系統設定關閉後，從沒用對話框選過的資料夾顯示「沒有權限讀取這個資料夾」；選過的仍可讀取（授權記在資料夾的 `com.apple.macl`）。
+- 移到垃圾桶：Finder 的選單項目是「還原」（不是「放回原處」）。
+  - `trash` 預設請 Finder 以 AppleScript 移動，每個檔案約 185 ms（43 張 7.94 秒），全部可以「還原」。
+  - NSFileManager 的 `trashItemAtURL` 約 6 ms（43 張 0.26 秒），但在 macOS 27 上同一個程序連續呼叫時，只有第一個檔案能「還原」（間隔 0／100／500 ms 都一樣；分成不同程序呼叫則每個都能）。
+  - 一度取捨後選 NSFileManager（速度優先），介面說明可能無法「還原」。調查其他程式後改用 `/usr/bin/trash`，見下方。
+  - 另以 Objective-C 寫測試工具（不在 repo）確認是系統的行為，不是 `trash` 或呼叫方式的問題。每種方式各移 4 個新檔案：
+    | 方式 | 能還原到原處 | 時間 |
+    |---|---|---|
+    | `NSFileManager.defaultManager` 依序呼叫 | 只有第 1 個 | 第 1 個 130 ms，之後 0.5 ms |
+    | 每次呼叫後讓 run loop 跑 1 秒 | 只有第 1 個 | |
+    | 每次建立新的 `NSFileManager` | 只有第 1 個 | |
+    | `NSWorkspace recycleURLs` 一次傳入 4 個 | 只有第 1 個 | 共 17 ms |
+    | 每個檔案用一個新程序呼叫 | 全部 | 每個約 24 ms（含程序啟動） |
+  - 第一次呼叫明顯較慢，之後的呼叫只是改名，看起來只有第一次記下原本的位置。
+  - macOS 15 起內建的 `/usr/bin/trash`（只連結 Foundation）也一樣：一次傳入 4 個共 48 ms，只有第 1 個能還原；每個檔案執行一次，每次約 26 ms，4 個都能還原（以 Finder 右鍵選單確認）。
+  - 沒有「完整磁碟取用權限」的程序無法列出或讀取 `~/.Trash`（包括 `.DS_Store`），但能以已知的路徑把項目移回原處。
+- 其他程式在 macOS 上的做法（2026-12-20 查原始碼）：
+
+  | 程式 | 做法 | Finder 能否還原 |
+  |---|---|---|
+  | yazi（Rust 終端機檔案管理） | `trash` 的 NsFileManager，同一個程序依序移動。另外自己解析 `~/.Trash/.DS_Store` 的 `ptbL`／`ptbN` 來瀏覽與還原垃圾桶。作者在 issue #4406 表示不打算自己寫 `.DS_Store` 來移到垃圾桶：格式沒有公開，Apple 隨時可能改 | 只有第一個 |
+  | Mole（Mac 清理工具） | 每個路徑執行一次 `/usr/bin/trash`（逾時 30 秒）。沒有這個指令時直接改名移到 `~/.Trash` 或磁碟的 `.Trashes`（不記錄原位置），最後才用 Finder 的 AppleScript。理由是不經過 Finder，透過 SSH 操作時不會跳出無人能按的對話框 | 都能 |
+  | czkawka（Rust 重複檔案工具） | `trash::delete` 的預設，每個檔案請 Finder 移動一次 | 都能，但慢 |
+  | Zed（同樣使用 gpui） | 自己 fork 的 trash-rs，預設 NsFileManager；保存 `trashItemAtURL` 回傳的位置，在程式內以改名還原 | 只有第一個；程式內可以復原 |
+  | Electron（VS Code 等） | `NSFileManager trashItemAtURL`，同一個程序 | 只有第一個 |
+  | send2trash（dupeGuru 等） | pyobjc 呼叫 `NSFileManager trashItemAtURL`，同一個程序依序移動 | 只有第一個 |
+
+  「只有第一個」是依本機實測推論，沒有實際執行這些程式。
+- 採用的做法（2026-12-20）：像 Mole 一樣每個檔案執行一次 `/usr/bin/trash`，最低版本提高到 macOS 15，不需要其他退路。
+  - 以絕對路徑傳入（`trash` 不支援 `--`，以 `-` 開頭的檔名會被當成選項）。失敗時 `trash` 結束碼為 5，並以 NSLog 印出 NSError；pxcheck 從中取出說明，例如 `The file “a.jpg” doesn’t exist.`。
+  - `trash` crate 改為只在 Windows、Linux 編譯。打包時設定 `MACOSX_DEPLOYMENT_TARGET=15.0`，`pxcheck` 與 `pxcheck-cli` 的 minos 都是 15.0。
+  - 實測（打包後的 .app）：
+    - 6 張，檔名包含以 `-` 開頭、雙引號、日文：都移到垃圾桶，在 Finder 中逐一「還原」後回到原處，內容與原檔相同。
+    - 43 張：第一個到最後一個移走相隔 836 ms，每個約 20 ms（Finder 7.94 秒、NSFileManager 0.26 秒）。在垃圾桶全選後「還原」，43 張都回到原處，內容相同。
+    - 「下載項目」中的資料夾（以開啟面板選擇，取得權限）：子程序沿用 pxcheck 的權限，移動與「還原」都正常。
+  - 介面改回說明「之後可以在 Finder 的垃圾桶中「還原」」；pxcheck 中仍不能復原。之後可以像 Zed 一樣保存移到垃圾桶後的位置（`trash -v` 會印出），讓 pxcheck 也能復原。
+  - 子程序逐一呼叫 `trashItemAtURL`（例如以參數重新執行 pxcheck）速度相同，但要自己處理子程序，沒有採用。
+- Gatekeeper：解壓後加上下載標記再開啟，顯示「未打開「pxcheck」」，按鈕只有「完成」與「丟到垃圾桶」；之後「系統設定 › 隱私權與安全性」中出現「已阻擋「pxcheck」以保護你的 Mac。」與「強制打開」按鈕（測試時沒有按）。
+- 尚未完成：CI 在 GitHub 上執行、Linux 實機、Windows 上執行打包的 zip。
+
 ## 6. 風險
 
 - GPUI 尚未 1.0，API 會變動：用 `=` 釘版本，升級時 gpui-kit 與 gpui 一起升。
 - Windows 首次編譯需要 MSVC 與 Windows SDK，gpui 首次建置時間長 —— M0 先驗證。
 - 多張大尺寸照片同時解碼會佔大量記憶體：目前同時處理的張數等於 rayon 執行緒數（CPU 核心數），若記憶體不足再加上限制。縮圖只載入正在看的群組，數量有上限。
-- `trash` crate 無人維護 —— 只在 `dispose/recycle_bin.rs` 中使用，並以 `Disposer` trait 隔離。
+- `trash` crate 無人維護 —— 只在 `dispose/recycle_bin.rs` 中使用（Windows、Linux），並以 `Disposer` trait 隔離。
+- macOS 的 `/usr/bin/trash` 一次傳入多個檔案時只有第一個能在 Finder 中「還原」，所以每個檔案執行一次。這是 macOS 27 上的行為，系統更新後要重新確認。
 - gpui-kit 只內嵌預設的一組圖示：使用新圖示前先確認在清單中，否則要自行加入圖示資源。
 - 從資源回收筒復原依原本的路徑與刪除時間找項目：如果同一個路徑在移走後又被刪除過，會還原最新的那個。
 - 「資源回收筒」是 Windows 的用語，macOS 為「垃圾桶」：M5 時依平台調整介面文字。

@@ -1,0 +1,80 @@
+# 三平台的檢查、測試與打包。
+# repo 是私有的，macOS runner 的分鐘數以 10 倍計算：只在 main 的 push、pull request 與手動執行時跑，
+# 同一個分支有新的 push 時取消還在跑的。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # CI 每次都從頭建置，增量編譯只會增加快取的大小
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+          - name: macOS
+            # Apple Silicon。Intel Mac 需要另外建 x86_64 版
+            os: macos-latest
+          - name: Linux
+            os: ubuntu-latest
+    defaults:
+      run:
+        # Windows 上也用 Git Bash，打包腳本共用
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        # gpui：xkbcommon、Wayland、X11（xcb）、fontconfig／freetype、Vulkan
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev \
+            libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libvulkan1
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      # gpui 第一次完整建置要好幾分鐘，快取相依的編譯結果
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+      # 會把暫存檔移到資源回收筒再還原（macOS 上移到垃圾桶後以已知的路徑取回）
+      - name: Recycle bin test
+        run: cargo test -p pxcheck-core --locked -- --ignored recycle_bin
+
+      - name: Package
+        id: package
+        run: echo "file=$(packaging/package.sh | tail -n 1)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pxcheck-${{ runner.os }}
+          path: ${{ steps.package.outputs.file }}
+          if-no-files-found: error

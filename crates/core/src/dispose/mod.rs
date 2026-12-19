@@ -395,4 +395,52 @@ mod tests {
         assert!(restored.results[0].is_ok(), "{:?}", restored.results);
         assert_eq!(fs::read(&file.path).unwrap(), b"pxcheck recycle bin test");
     }
+
+    /// 會把一個暫存檔移到使用者的垃圾桶，確認在其中後取回。macOS 無法在 pxcheck 中還原，
+    /// 沒有「完整磁碟取用權限」時也無法列出垃圾桶，但能以已知的路徑取回。
+    /// 預設不執行：`cargo test -p pxcheck-core -- --ignored recycle_bin`
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore]
+    fn recycle_bin_moves_file_to_the_trash() {
+        let dir = tempfile::tempdir().unwrap();
+        let nanos = SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let name = format!("pxcheck-recycle-test-{}-{nanos}.txt", std::process::id());
+        let file = write(dir.path(), &name, b"pxcheck recycle bin test");
+
+        let item = DisposalItem {
+            file: file.clone(),
+            keep: Vec::new(),
+        };
+        let report = dispose_all(
+            std::slice::from_ref(&item),
+            &RecycleBin,
+            None,
+            &AtomicBool::new(false),
+            &|_| {},
+        );
+        assert!(report.results[0].is_ok(), "{:?}", report.results);
+        assert!(!file.path.exists());
+
+        let in_trash = std::path::Path::new(&std::env::var_os("HOME").unwrap())
+            .join(".Trash")
+            .join(&name);
+        fs::rename(&in_trash, &file.path).expect("the file is in the trash");
+        assert_eq!(fs::read(&file.path).unwrap(), b"pxcheck recycle bin test");
+    }
+
+    /// 移不到垃圾桶時回傳 `trash` 印出的原因。
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn recycle_bin_reports_why_a_file_was_not_moved() {
+        let dir = tempfile::tempdir().unwrap();
+        let error = RecycleBin
+            .dispose(&dir.path().join("missing.jpg"))
+            .unwrap_err();
+        assert!(error.contains("missing.jpg"), "{error}");
+        assert!(!error.contains("Error Domain="), "{error}");
+    }
 }

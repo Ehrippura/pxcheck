@@ -47,7 +47,7 @@ impl DisposalMethod {
         }
     }
 
-    /// 能不能在 pxcheck 中把移走的檔案放回原處（macOS 無法從垃圾桶還原）。
+    /// 能不能在 pxcheck 中把移走的檔案放回原處（macOS 無法從垃圾桶還原，要在 Finder 中「還原」）。
     pub fn can_restore(self) -> bool {
         match self {
             DisposalMethod::RecycleBin => cfg!(any(windows, all(unix, not(target_os = "macos")))),

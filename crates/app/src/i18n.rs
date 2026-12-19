@@ -12,6 +12,23 @@ pub const DEFAULT_LOCALE: &str = "zh-TW";
 /// 已提供完整翻譯的語系。
 pub const SUPPORTED_LOCALES: &[&str] = &["zh-TW"];
 
+/// 依平台而不同的文字，在語系檔中以平台名稱分開：`<key>.windows`、`<key>.macos`、`<key>.linux`。
+/// 例如 Windows 的「資源回收筒」在 macOS 與 Linux 為「垃圾桶」。
+/// 這裡是目前平台的名稱，Windows、macOS 以外的平台都用 Linux 的文字。
+const PLATFORM: &str = if cfg!(windows) {
+    "windows"
+} else if cfg!(target_os = "macos") {
+    "macos"
+} else {
+    "linux"
+};
+
+/// 依平台而不同的文字在目前平台的 key，例如 `platform_key("result.title")` 在 macOS 上為
+/// `result.title.macos`。測試會檢查每個用到的 key 在每個平台都有翻譯。
+pub fn platform_key(key: &str) -> String {
+    format!("{key}.{PLATFORM}")
+}
+
 /// 套用預設語系。
 ///
 /// 不依作業系統語言自動選擇：系統語言不一定是使用者想要的介面語言
@@ -68,10 +85,19 @@ mod tests {
     }
 
     /// 程式中每個 `t!("key")` 在每個支援的語系都要有翻譯，避免 key 打錯或漏加。
+    /// `platform_key("key")` 的 key 要在每個平台都有翻譯，不只是目前編譯的平台。
     #[test]
     fn every_key_used_in_code_is_translated() {
-        let keys = keys_used_in(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"));
+        const PLATFORMS: &[&str] = &["windows", "macos", "linux"];
+        assert!(PLATFORMS.contains(&PLATFORM));
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut keys = keys_used_in(&src, "t!(\"");
         assert!(keys.len() > 20, "只找到 {} 個 key", keys.len());
+        let platform_keys = keys_used_in(&src, "platform_key(\"");
+        assert!(!platform_keys.is_empty(), "沒有找到依平台的 key");
+        for key in &platform_keys {
+            keys.extend(PLATFORMS.iter().map(|platform| format!("{key}.{platform}")));
+        }
         for locale in SUPPORTED_LOCALES {
             for key in &keys {
                 assert_ne!(
@@ -83,22 +109,22 @@ mod tests {
         }
     }
 
-    fn keys_used_in(dir: &std::path::Path) -> std::collections::BTreeSet<String> {
-        const MARKER: &str = "t!(\"";
+    /// 找出程式中緊接在 `marker`（例如 t 巨集的開頭與引號）之後、以字串寫出的 key。
+    fn keys_used_in(dir: &std::path::Path, marker: &str) -> std::collections::BTreeSet<String> {
         let mut keys = std::collections::BTreeSet::new();
         for entry in std::fs::read_dir(dir).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
-                keys.extend(keys_used_in(&path));
+                keys.extend(keys_used_in(&path, marker));
             } else if path.extension().is_some_and(|ext| ext == "rs") {
                 let source = std::fs::read_to_string(&path).unwrap();
-                for (start, _) in source.match_indices(MARKER) {
+                for (start, _) in source.match_indices(marker) {
                     // 排除 format! 這類名稱以 t 結尾的巨集
                     let previous = source[..start].chars().next_back();
                     if previous.is_some_and(|c| c.is_alphanumeric() || c == '_') {
                         continue;
                     }
-                    let rest = &source[start + MARKER.len()..];
+                    let rest = &source[start + marker.len()..];
                     let key = &rest[..rest.find('"').unwrap()];
                     // 這個檔案裡說明用的範例
                     if key != "key" {

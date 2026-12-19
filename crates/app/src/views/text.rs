@@ -8,6 +8,7 @@ use pxcheck_core::{
 };
 use rust_i18n::t;
 
+use crate::i18n::platform_key;
 use crate::model::{DisposalMethod, GroupMarks, LogStatus, ScanError, ScanResults};
 
 /// 常見的 I/O 錯誤使用自己的翻譯，不直接顯示作業系統的訊息，
@@ -49,16 +50,16 @@ pub fn failure_reason(kind: &FailureKind) -> String {
 /// 移走方式的名稱，用在選項上。
 pub fn disposal_method(method: DisposalMethod) -> String {
     match method {
-        DisposalMethod::RecycleBin => t!("method.recycle_bin"),
+        DisposalMethod::RecycleBin => t!(platform_key("method.recycle_bin")),
         DisposalMethod::DuplicatesFolder => t!("method.duplicates_folder"),
     }
     .into_owned()
 }
 
-/// 移走檔案的按鈕文字，例如「移到資源回收筒」。
+/// 移走檔案的按鈕文字，例如「移到資源回收筒」（macOS 與 Linux 為「移到垃圾桶」）。
 pub fn disposal_action(method: DisposalMethod) -> String {
     match method {
-        DisposalMethod::RecycleBin => t!("method.recycle_bin_action"),
+        DisposalMethod::RecycleBin => t!(platform_key("method.recycle_bin_action")),
         DisposalMethod::DuplicatesFolder => t!("method.duplicates_folder_action"),
     }
     .into_owned()
@@ -66,7 +67,13 @@ pub fn disposal_action(method: DisposalMethod) -> String {
 
 pub fn disposal_progress(method: DisposalMethod, done: usize, total: usize) -> String {
     match method {
-        DisposalMethod::RecycleBin => t!("progress.disposing", done = done, total = total),
+        DisposalMethod::RecycleBin => {
+            t!(
+                platform_key("progress.disposing"),
+                done = done,
+                total = total
+            )
+        }
         DisposalMethod::DuplicatesFolder => {
             t!("progress.disposing_folder", done = done, total = total)
         }
@@ -78,7 +85,7 @@ pub fn disposal_progress(method: DisposalMethod, done: usize, total: usize) -> S
 pub fn restore_error(error: &RestoreError) -> String {
     match error {
         RestoreError::Occupied => t!("restore.occupied").into_owned(),
-        RestoreError::Missing => t!("restore.missing").into_owned(),
+        RestoreError::Missing => t!(platform_key("restore.missing")).into_owned(),
         RestoreError::Unsupported => t!("restore.unsupported").into_owned(),
         RestoreError::Failed(detail) => t!("restore.failed_detail", detail = detail).into_owned(),
     }

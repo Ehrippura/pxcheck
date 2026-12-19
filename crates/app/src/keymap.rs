@@ -1,6 +1,6 @@
 //! 快捷鍵：動作（action）與預設按鍵。動作由主畫面處理（見 `views/shortcuts.rs`）。
 //!
-//! 按鍵只在主畫面範圍內有效；對話框開啟時，按鍵交給對話框。
+//! 按鍵只在主畫面範圍內有效；對話框開啟時，按鍵交給對話框。結束程式例外，在任何地方都有效。
 //! 說明對話框依 [`help`] 的順序列出，按鍵從綁定中查詢，改按鍵時只需修改 [`bindings`]。
 
 use gpui_kit::{Action, App, KeyBinding, actions};
@@ -14,6 +14,12 @@ pub const CONTEXT: &str = "MainView";
 const PICK_FOLDER_KEY: &str = "cmd-o";
 #[cfg(not(target_os = "macos"))]
 const PICK_FOLDER_KEY: &str = "ctrl-o";
+
+/// 結束程式：macOS 用 Cmd+Q（也列在選單中，見 `menu.rs`），其他平台用 Ctrl+Q。
+#[cfg(target_os = "macos")]
+const QUIT_KEY: &str = "cmd-q";
+#[cfg(not(target_os = "macos"))]
+const QUIT_KEY: &str = "ctrl-q";
 
 actions!(
     pxcheck,
@@ -44,6 +50,8 @@ actions!(
         Rescan,
         /// 顯示快捷鍵說明。
         ShowShortcuts,
+        /// 結束程式。
+        Quit,
     ]
 );
 
@@ -68,6 +76,8 @@ fn bindings() -> Vec<KeyBinding> {
         KeyBinding::new(PICK_FOLDER_KEY, PickFolder, context),
         KeyBinding::new("f5", Rescan, context),
         KeyBinding::new("f1", ShowShortcuts, context),
+        // 不限主畫面，對話框開啟時也能結束
+        KeyBinding::new(QUIT_KEY, Quit, None),
     ]
 }
 
@@ -87,6 +97,7 @@ pub fn help() -> Vec<(Box<dyn Action>, &'static str)> {
         (Box::new(PickFolder), "shortcuts.pick_folder"),
         (Box::new(Rescan), "shortcuts.rescan"),
         (Box::new(ShowShortcuts), "shortcuts.show"),
+        (Box::new(Quit), "shortcuts.quit"),
     ]
 }
 
