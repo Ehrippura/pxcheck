@@ -1,0 +1,9 @@
+[package]
+name = "pxcheck"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+pxcheck-core.workspace = true
+gpui-kit.workspace = true

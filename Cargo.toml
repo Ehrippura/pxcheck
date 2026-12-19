@@ -1,0 +1,17 @@
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/cli", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+
+[workspace.dependencies]
+pxcheck-core = { path = "crates/core" }
+# GPUI 尚未 1.0，版本釘死。gpui-kit 1.0.0 內部釘 gpui =0.3.0。
+gpui-kit = "=1.0.0"
+
+[profile.dev.package."*"]
+# 依賴以最佳化編譯，讓 debug 版的圖片解碼與 UI 不會太慢
+opt-level = 2

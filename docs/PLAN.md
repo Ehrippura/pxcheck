@@ -73,6 +73,15 @@ pxcheck/
 | **M4 改進** | 雜湊快取（路徑＋大小＋修改時間為 key）、設定保存、排序、快捷鍵 | 重新掃描同資料夾明顯變快 |
 | **M5 跨平台** | macOS／Linux 編譯驗證、GitHub Actions 三平台 CI、打包 | 三平台建置成功 |
 
+### M0 結果（2026-12-19 完成）
+
+- Windows 11 + Rust 1.100.1 (MSVC) 編譯成功，第一次完整建置約 5 分鐘，之後增量建置約 5 秒。
+- 視窗、按鈕、資料夾選擇對話框、背景執行緒計數、關閉視窗即結束程式皆正常。
+- 發現：
+  - 預設字型 `.SystemUIFont` 在日文 / 韓文 Windows 上會解析成日韓字型，反斜線顯示為 ¥ / ₩。Windows 上改用 `Microsoft JhengHei UI`。macOS / Linux 的字型在 M5 驗證。
+  - `PathPromptOptions::prompt` 在 Windows 上是對話框確認按鈕的文字，不是標題。
+  - GPUI 的按鈕有提供 UI Automation（Invoke pattern），之後可用來做 Windows 上的自動化 UI 測試。
+
 ## 6. 風險
 
 - GPUI 尚未 1.0，API 會變動：用 `=` 釘版本，升級時 gpui-kit 與 gpui 一起升。

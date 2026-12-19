@@ -14,6 +14,22 @@
 
 先以 Windows 為主要開發平台，之後支援 macOS 與 Linux。
 
+## 建置與執行
+
+需要 Rust 1.96 以上。Windows 上需要 MSVC 工具鏈（Visual Studio Build Tools）與 Windows SDK。
+
+```sh
+cargo run -p pxcheck            # GUI
+cargo run -p pxcheck-cli -- <資料夾>   # 命令列，驗證比對核心用
+cargo test --workspace
+```
+
+| Crate | 路徑 | 說明 |
+|---|---|---|
+| `pxcheck-core` | `crates/core` | 掃描、雜湊、分組，不依賴 GUI |
+| `pxcheck-cli` | `crates/cli` | 命令列工具 |
+| `pxcheck` | `crates/app` | GPUI 主程式 |
+
 ## 開發
 
 詳細規劃見 [docs/PLAN.md](docs/PLAN.md)。
