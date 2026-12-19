@@ -3,8 +3,8 @@
 //! 介面文字放在 `crates/app/locales/app.yml`，程式中以 `t!("key")` 取用。
 //! 語系設定由 rust-i18n 全域保存，gpui-component 內建元件的文字也會跟著切換。
 //!
-//! 新增語系：在 `app.yml` 每個 key 下加上該語系的翻譯，加入 [`SUPPORTED_LOCALES`]，
-//! 並在 `fonts.rs` 視需要指定字型。
+//! 新增語系：在 `app.yml` 每個 key 下加上該語系的翻譯，並加入 [`SUPPORTED_LOCALES`]。
+//! 字型維持系統預設，不依語系指定。
 
 /// 預設語系，也是缺少翻譯時的後備語系（見 `main.rs` 的 `i18n!`）。
 pub const DEFAULT_LOCALE: &str = "zh-TW";
@@ -28,10 +28,6 @@ pub fn set_locale(locale: &str) {
         DEFAULT_LOCALE
     };
     rust_i18n::set_locale(locale);
-}
-
-pub fn current_locale() -> String {
-    rust_i18n::locale().to_string()
 }
 
 #[cfg(test)]
@@ -63,6 +59,6 @@ mod tests {
     #[test]
     fn unsupported_locale_falls_back_to_default() {
         set_locale("xx-YY");
-        assert_eq!(current_locale(), DEFAULT_LOCALE);
+        assert_eq!(&*rust_i18n::locale(), DEFAULT_LOCALE);
     }
 }

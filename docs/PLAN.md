@@ -25,7 +25,6 @@ pxcheck/
    └─ src/
       ├─ main.rs              # 進入點，只負責初始化
       ├─ i18n.rs              # 語系設定
-      ├─ fonts.rs             # 依平台與語系指定字型
       ├─ window.rs            # 視窗建立與生命週期
       ├─ commands.rs          # 使用者操作流程（對話框 → 模型）
       ├─ model/               # 狀態 Entity 與背景工作，不產生介面文字
@@ -55,7 +54,7 @@ pxcheck/
   - 新增語系的步驟：
     1. 在 `app.yml` 每個 key 下加上翻譯。
     2. 把語系加入 `i18n::SUPPORTED_LOCALES`。
-    3. 視需要在 `fonts.rs` 指定字型。
+- **字型維持系統預設**（`.SystemUIFont`），不依語系強制指定，讓作業系統決定各語言的顯示方式。
 
 ## 3. 比對流程
 
@@ -110,7 +109,7 @@ pxcheck/
 - Windows 11 + Rust 1.100.1 (MSVC) 編譯成功，第一次完整建置約 5 分鐘，之後增量建置約 5 秒。
 - 視窗、按鈕、資料夾選擇對話框、背景執行緒計數、關閉視窗即結束程式皆正常。
 - 發現：
-  - 預設字型 `.SystemUIFont` 在日文 / 韓文 Windows 上會解析成日韓字型，反斜線顯示為 ¥ / ₩。Windows 上改用 `Microsoft JhengHei UI`。macOS / Linux 的字型在 M5 驗證。
+  - 預設字型 `.SystemUIFont` 依系統語言解析，在日文 / 韓文 Windows 上反斜線會顯示為 ¥ / ₩，這是該系統的正常表現。曾改成強制使用 `Microsoft JhengHei UI`，後來決定維持系統預設，以確保各語言都能正常顯示。
   - `PathPromptOptions::prompt` 在 Windows 上是對話框確認按鈕的文字，不是標題。
   - GPUI 的按鈕有提供 UI Automation（Invoke pattern），之後可用來做 Windows 上的自動化 UI 測試。
 
