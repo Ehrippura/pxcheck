@@ -9,7 +9,7 @@ use pxcheck_core::{
 use rust_i18n::t;
 
 use crate::i18n::platform_key;
-use crate::model::{DisposalMethod, GroupMarks, LogStatus, ScanError, ScanResults};
+use crate::model::{Appearance, DisposalMethod, GroupMarks, LogStatus, ScanError, ScanResults};
 
 /// 常見的 I/O 錯誤使用自己的翻譯，不直接顯示作業系統的訊息，
 /// 因為那會跟著系統語言（例如日文 Windows 會顯示日文）。
@@ -22,6 +22,15 @@ pub fn scan_error(error: &ScanError) -> String {
             _ => t!("error.io", detail = err).into_owned(),
         },
     }
+}
+
+pub fn appearance(appearance: Appearance) -> String {
+    match appearance {
+        Appearance::System => t!("appearance.system"),
+        Appearance::Light => t!("appearance.light"),
+        Appearance::Dark => t!("appearance.dark"),
+    }
+    .into_owned()
 }
 
 pub fn group_order(order: GroupOrder) -> String {

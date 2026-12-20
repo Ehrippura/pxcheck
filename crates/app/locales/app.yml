@@ -15,6 +15,18 @@ toolbar:
   cancel:
     zh-TW: 取消
 
+appearance:
+  title:
+    zh-TW: 外觀
+  tip:
+    zh-TW: 外觀：%{appearance}
+  system:
+    zh-TW: 跟隨系統
+  light:
+    zh-TW: 淺色
+  dark:
+    zh-TW: 深色
+
 sensitivity:
   label:
     zh-TW: 相似度

@@ -25,6 +25,7 @@ use pxcheck_core::{
     analyze, find_groups,
 };
 
+use super::appearance::Appearance;
 use super::disposal::{DisposalMethod, DisposalSummary, duplicates_dir};
 use super::paths;
 use super::preview::Preview;
@@ -160,6 +161,10 @@ impl Scan {
     /// 上次分析的資料夾，讓使用者可以直接再開一次。
     pub fn last_folder(&self) -> Option<&Path> {
         self.settings.last_folder.as_deref()
+    }
+
+    pub fn appearance(&self) -> Appearance {
+        self.settings.appearance
     }
 
     pub fn state(&self) -> &ScanState {
@@ -331,6 +336,16 @@ impl Scan {
         self.settings.sensitivity = sensitivity;
         self.save_settings();
         self.regroup_if_needed(cx);
+        cx.notify();
+    }
+
+    /// 換淺色／深色。只記下設定，套用主題見 `theme.rs`。分析或移動檔案時也可以換。
+    pub fn set_appearance(&mut self, appearance: Appearance, cx: &mut Context<Self>) {
+        if self.settings.appearance == appearance {
+            return;
+        }
+        self.settings.appearance = appearance;
+        self.save_settings();
         cx.notify();
     }
 
