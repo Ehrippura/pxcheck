@@ -22,6 +22,7 @@ fn main() {
         .run(|cx| {
             // 字型維持系統預設（.SystemUIFont），由作業系統決定各語言的顯示
             gpui_kit::init(cx);
+            theme::init(cx);
             keymap::bind(cx);
             menu::init(cx);
             window::quit_when_last_window_closes(cx);

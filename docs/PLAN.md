@@ -70,7 +70,7 @@ pxcheck/
       ├─ keymap.rs            # 動作與快捷鍵的對應、說明清單
       ├─ menu.rs              # 選單列（macOS）與結束程式
       ├─ window.rs            # 視窗建立與生命週期
-      ├─ theme.rs             # 套用淺色／深色主題，跟隨系統時隨系統切換
+      ├─ theme.rs             # 套用淺色／深色主題，跟隨系統時隨系統切換；深色主題的背景色
       ├─ commands/            # 使用者操作流程（對話框 → 模型）
       │  ├─ folder.rs         # 選擇資料夾
       │  ├─ appearance.rs     # 切換淺色／深色
@@ -406,7 +406,7 @@ pub trait PerceptualHasher: Send + Sync {
 - 字型維持系統預設，確認中文檔名正常顯示。
 
 **3. 打包與實機操作**
-- Windows：zip。release 版已不開主控台視窗（`windows_subsystem`），確認圖示與直接執行。
+- Windows：zip。release 版已不開主控台視窗（`windows_subsystem`），確認圖示與直接執行。debug 版維持主控台，見「深色背景」。
 - macOS：.app（Info.plist、執行檔架構）。不簽署時第一次開啟會被 Gatekeeper 擋下。macOS 15 起在 Finder 按右鍵「開啟」已不能略過，要到「系統設定 › 隱私權與安全性」的「安全性」中按「強制打開」，或執行 `xattr -dr com.apple.quarantine pxcheck.app`（寫在 README）。CI 只建 arm64，Intel Mac 需要另外建 x86_64 或 universal。
 - Linux：tar.gz 加上 .desktop 檔。
 - macOS 實機檢查清單：
@@ -537,6 +537,23 @@ pub trait PerceptualHasher: Send + Sync {
   - tar.gz 中加入 `pxcheck.png`。
   - `.desktop` 加上 `Icon=pxcheck`、`StartupWMClass=pxcheck`。
   - 視窗設定 `app_id`（Wayland 的 app_id、X11 的 WM_CLASS），讓桌面環境對應到 `.desktop`。
+
+### 深色背景（App 圖示之後，2026-12-20）
+
+- **深色主題的背景**：gpui-component 內建深色主題的主背景是 #0a0a0a，接近純黑，改成 #181818。
+  - `theme::init` 在開啟視窗前複製內建的深色主題設定（`ThemeConfig`），換掉顏色後存回 `Theme.dark_theme`。之後 `Theme::change` 切到深色時就套用這份。
+  - 內建主題中與主背景同色的部分（選單 `popover`、清單、側欄、表格等）一起改成 #181818；對話框直接使用主背景。
+  - 狀態列與標題列原本比主背景稍亮（#171717 對 #0a0a0a），改成 #1f1f1f 維持這個層次。邊框與 `muted`（縮圖的底）維持內建的 #262626。
+  - 改過的設定改名為 `pxcheck Dark`：主題清單（`ThemeRegistry`）改變時，gpui-component 依名稱重新取得主題，名稱相同會被換回內建的那套。
+  - 顏色字串寫錯時 gpui-component 不會出錯，而是改用內建的顏色，所以加一個測試實際套用一次，確認背景、選單、清單、狀態列的顏色。
+  - 淺色主題不變。
+- **主控台視窗**：只有 release 版設定 `windows_subsystem = "windows"`。debug 版維持主控台程式，用來看輸出；從檔案管理程式直接執行 debug 版時會多開一個主控台視窗，這是預期的。
+  - 曾改成 debug 版也不開主控台，後來決定維持原樣。改的時候確認過：GUI 程式以 `cargo run` 啟動時，子程序繼承 cargo 的標準輸出入，stdout、stderr 與 panic 的訊息仍會出現在終端機。
+  - gpui 在 Windows 上會啟動的子程序只有重新啟動時的 PowerShell，已加上 `CREATE_NO_WINDOW`，release 版不會因此跳出主控台。
+- 實機檢查（Windows，系統為深色，120 張合成圖片）：
+  - release 版：以 PrintWindow 擷取視窗量像素，主背景、群組清單、卡片周圍為 #181818，狀態列為 #1F1F1F。群組清單選取的列、卡片外框、縮圖、快捷鍵對話框都清楚可讀。debug 版的顏色相同。
+  - 外觀選單是下拉選單，自動化無法在背景開啟，沒有截圖確認；選單的顏色由測試確認。
+- 測試共 85 個（core 51 + 快取 1 + 相似度 7 + CLI 5 + app 17 + 圖示工具 4），另有 1 個預設不執行的資源回收筒測試，全部通過。
 
 ## 6. 風險
 
