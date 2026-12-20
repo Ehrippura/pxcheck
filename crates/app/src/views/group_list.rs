@@ -189,7 +189,7 @@ fn order_menu(scan: Entity<Scan>, current: GroupOrder) -> impl IntoElement {
     Button::new("group-order")
         .ghost()
         .small()
-        .icon(IconName::SortDescending)
+        .icon(IconName::ArrowUpDown)
         .tooltip(t!("list.order_tip", order = text::group_order(current)).into_owned())
         .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
             GroupOrder::ALL.into_iter().fold(

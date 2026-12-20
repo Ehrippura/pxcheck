@@ -15,16 +15,20 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::color::{self, ColorSignature};
 use crate::content_hash::ContentHash;
+use crate::features::Features;
 use crate::perceptual::{PerceptualHash, PerceptualHasher, words_for};
 use crate::record::ImageRecord;
 use crate::scan::ImageFile;
+use crate::transform::Transform;
 
 /// 超過這麼多天沒有在分析中出現的檔案會從快取移除。
 pub const MAX_AGE_DAYS: u32 = 180;
 
 const MAGIC: &[u8; 8] = b"PXCHASH\0";
-const VERSION: u32 = 1;
+/// 第 2 版加入旋轉、翻轉後的雜湊與顏色分布；第 1 版的快取檔視為空的快取。
+const VERSION: u32 = 2;
 /// 讀取時字串長度的上限，避免損毀的檔案讓程式配置大量記憶體。
 const MAX_STRING_BYTES: u32 = 64 * 1024;
 const SECONDS_PER_DAY: u64 = 86_400;
@@ -55,7 +59,7 @@ struct Entry {
     stamp: Stamp,
     content_hash: ContentHash,
     dimensions: (u32, u32),
-    perceptual_hash: PerceptualHash,
+    features: Features,
     /// 最後一次在分析中出現的日子（1970-01-01 起的天數）。
     last_seen: u32,
 }
@@ -109,7 +113,9 @@ impl HashCache {
     /// ```text
     /// "PXCHASH\0"  版本 u32  演算法識別碼 str  位元數 u32  筆數 u64
     /// 每筆：路徑 str  大小 u64  修改時間秒 u64  奈秒 u32  內容雜湊 [u8; 32]
-    ///       寬 u32  高 u32  感知雜湊 u64 × ⌈位元數 / 64⌉  最後出現的日子 u32
+    ///       寬 u32  高 u32  感知雜湊 hash × 8（原方向，再依 Transform::OTHERS 的順序）
+    ///       顏色 [u8; 13]（彩色程度、12 個色相區間）  最後出現的日子 u32
+    /// hash = u64 × ⌈位元數 / 64⌉
     /// str = 長度 u32 + UTF-8
     /// ```
     ///
@@ -149,7 +155,7 @@ impl HashCache {
         Ok(ImageRecord {
             file,
             dimensions: Some(entry.dimensions),
-            perceptual_hash: Some(entry.perceptual_hash.clone()),
+            features: Some(entry.features.clone()),
             content_hash: entry.content_hash,
         })
     }
@@ -175,14 +181,14 @@ impl HashCache {
         });
 
         for image in images {
-            let (Some(stamp), Some(dimensions), Some(hash)) = (
-                Stamp::of(&image.file),
-                image.dimensions,
-                &image.perceptual_hash,
-            ) else {
+            let (Some(stamp), Some(dimensions), Some(features)) =
+                (Stamp::of(&image.file), image.dimensions, &image.features)
+            else {
                 continue;
             };
-            if hash.bits() != self.bits {
+            if features.hash.bits() != self.bits
+                || features.transformed.len() != Transform::OTHERS.len()
+            {
                 continue;
             }
             self.entries.insert(
@@ -191,7 +197,7 @@ impl HashCache {
                     stamp,
                     content_hash: image.content_hash,
                     dimensions,
-                    perceptual_hash: hash.clone(),
+                    features: features.clone(),
                     last_seen: today,
                 },
             );
@@ -224,9 +230,18 @@ impl HashCache {
             let mut content_hash = [0u8; 32];
             reader.read_exact(&mut content_hash)?;
             let dimensions = (read_u32(reader)?, read_u32(reader)?);
-            let hash_words = (0..words)
-                .map(|_| read_u64(reader))
-                .collect::<io::Result<Vec<_>>>()?;
+            let mut read_hash = || -> io::Result<PerceptualHash> {
+                let words = (0..words)
+                    .map(|_| read_u64(reader))
+                    .collect::<io::Result<Vec<_>>>()?;
+                Ok(PerceptualHash::from_words(bits, words))
+            };
+            let hash = read_hash()?;
+            let transformed = (0..Transform::OTHERS.len())
+                .map(|_| read_hash())
+                .collect::<io::Result<Box<[_]>>>()?;
+            let mut colors = [0u8; color::BYTES];
+            reader.read_exact(&mut colors)?;
             let last_seen = read_u32(reader)?;
             cache.entries.insert(
                 path,
@@ -234,7 +249,11 @@ impl HashCache {
                     stamp,
                     content_hash: ContentHash(content_hash),
                     dimensions,
-                    perceptual_hash: PerceptualHash::from_words(bits, hash_words),
+                    features: Features {
+                        hash,
+                        transformed,
+                        colors: ColorSignature::from_bytes(colors),
+                    },
                     last_seen,
                 },
             );
@@ -262,9 +281,13 @@ impl HashCache {
             writer.write_all(&entry.content_hash.0)?;
             writer.write_all(&entry.dimensions.0.to_le_bytes())?;
             writer.write_all(&entry.dimensions.1.to_le_bytes())?;
-            for word in entry.perceptual_hash.words() {
-                writer.write_all(&word.to_le_bytes())?;
+            let features = &entry.features;
+            for hash in std::iter::once(&features.hash).chain(features.transformed.iter()) {
+                for word in hash.words() {
+                    writer.write_all(&word.to_le_bytes())?;
+                }
             }
+            writer.write_all(&features.colors.to_bytes())?;
             writer.write_all(&entry.last_seen.to_le_bytes())?;
         }
         Ok(())
@@ -321,12 +344,27 @@ mod tests {
         }
     }
 
+    /// 每個方向的雜湊都不同、顏色不是灰階的特徵，用來確認每個欄位都存回來了。
+    fn features(hash: u64) -> Features {
+        Features {
+            hash: PerceptualHash::from_u64(hash),
+            transformed: (1..=Transform::OTHERS.len() as u64)
+                .map(|i| PerceptualHash::from_u64(hash ^ i))
+                .collect(),
+            colors: ColorSignature::of(&image::DynamicImage::ImageRgb8(image::RgbImage::from_fn(
+                4,
+                4,
+                |x, y| image::Rgb([(x * 60) as u8, (y * 60) as u8, 90]),
+            ))),
+        }
+    }
+
     fn record(file: ImageFile, hash: u64) -> ImageRecord {
         ImageRecord {
             content_hash: ContentHash::of(file.path.as_os_str().as_encoded_bytes()),
             file,
             dimensions: Some((640, 480)),
-            perceptual_hash: Some(PerceptualHash::from_u64(hash)),
+            features: Some(features(hash)),
         }
     }
 
@@ -340,7 +378,7 @@ mod tests {
         );
 
         let hit = cache.lookup(file("相簿/a.jpg", 100, 50)).unwrap();
-        assert_eq!(hit.perceptual_hash, Some(PerceptualHash::from_u64(7)));
+        assert_eq!(hit.features, Some(features(7)));
         assert_eq!(hit.dimensions, Some((640, 480)));
 
         assert!(cache.lookup(file("相簿/a.jpg", 101, 50)).is_err());
@@ -374,7 +412,7 @@ mod tests {
         let loaded = HashCache::load(&path, &hasher).unwrap();
         assert_eq!(loaded.len(), 2);
         let b = loaded.lookup(file("相簿/深/b.png", 200, 60)).unwrap();
-        assert_eq!(b.perceptual_hash, Some(PerceptualHash::from_u64(u64::MAX)));
+        assert_eq!(b.features, Some(features(u64::MAX)));
         assert_eq!(
             b.content_hash,
             record(file("相簿/深/b.png", 200, 60), 0).content_hash
@@ -450,7 +488,7 @@ mod tests {
         let mut cache = HashCache::new(&PHash::new());
         let mut broken = record(file("a/壞.jpg", 1, 1), 1);
         broken.dimensions = None;
-        broken.perceptual_hash = None;
+        broken.features = None;
         cache.update(Path::new("a"), true, &[broken]);
         assert!(cache.is_empty());
     }

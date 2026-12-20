@@ -56,7 +56,13 @@ impl PreviewPanel {
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
             details: format!("{details} · {}", results.folder_label(path)),
-            relation: text::member_relation(member, position == 0, results),
+            relation: match text::member_orientation(member) {
+                Some(orientation) => format!(
+                    "{} · {orientation}",
+                    text::member_relation(member, position == 0, results)
+                ),
+                None => text::member_relation(member, position == 0, results),
+            },
             mark: scan.marks().get(path),
             image,
             first: position == 0,

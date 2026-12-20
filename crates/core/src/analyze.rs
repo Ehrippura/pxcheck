@@ -9,6 +9,7 @@ use crate::cache::HashCache;
 use crate::content_hash::ContentHash;
 use crate::decode::decode;
 use crate::error::{Error, Failure, FailureKind};
+use crate::features::Features;
 use crate::group::{Group, find_groups};
 use crate::perceptual::PerceptualHasher;
 use crate::record::ImageRecord;
@@ -159,7 +160,7 @@ enum Processed {
     Skipped,
 }
 
-/// 讀檔一次，同時算內容雜湊與（可解碼時）感知雜湊。
+/// 讀檔一次，同時算內容雜湊與（可解碼時）感知雜湊、顏色等比對用的特徵。
 fn process(hasher: &dyn PerceptualHasher, file: ImageFile) -> Processed {
     let bytes = match std::fs::read(&file.path) {
         Ok(bytes) => bytes,
@@ -172,10 +173,10 @@ fn process(hasher: &dyn PerceptualHasher, file: ImageFile) -> Processed {
     };
 
     let content_hash = ContentHash::of(&bytes);
-    let (dimensions, perceptual_hash, failure) = match decode(&bytes) {
+    let (dimensions, features, failure) = match decode(&bytes) {
         Ok(image) => (
             Some((image.width(), image.height())),
-            Some(hasher.hash(&image)),
+            Some(Features::compute(&image, hasher)),
             None,
         ),
         Err(kind) => (
@@ -192,7 +193,7 @@ fn process(hasher: &dyn PerceptualHasher, file: ImageFile) -> Processed {
         ImageRecord {
             file,
             dimensions,
-            perceptual_hash,
+            features,
             content_hash,
         },
         failure,

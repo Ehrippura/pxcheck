@@ -4,7 +4,7 @@ use std::io;
 
 use pxcheck_core::{
     DisposeError, FailureKind, GroupKind, GroupMember, GroupOrder, Progress, RestoreError,
-    Sensitivity,
+    Sensitivity, Transform,
 };
 use rust_i18n::t;
 
@@ -187,6 +187,27 @@ pub fn member_relation(member: &GroupMember, is_keep: bool, results: &ScanResult
         .into_owned(),
         None => t!("member.undecodable").into_owned(),
     }
+}
+
+/// 旋轉、翻轉後才相似時，說明這張是建議保留的那張經過什麼轉換的版本，例如「順時針轉 90°的版本」。
+pub fn member_orientation(member: &GroupMember) -> Option<String> {
+    let transform = transform(member.transform.inverse())?;
+    Some(t!("member.orientation", transform = transform).into_owned())
+}
+
+/// 旋轉、翻轉的說明；不必轉換時為 `None`。
+fn transform(transform: Transform) -> Option<String> {
+    let text = match transform {
+        Transform::Identity => return None,
+        Transform::Rotate90 => t!("transform.rotate90"),
+        Transform::Rotate180 => t!("transform.rotate180"),
+        Transform::Rotate270 => t!("transform.rotate270"),
+        Transform::FlipHorizontal => t!("transform.flip_horizontal"),
+        Transform::FlipVertical => t!("transform.flip_vertical"),
+        Transform::Rotate90FlipHorizontal => t!("transform.rotate90_flip_horizontal"),
+        Transform::Rotate270FlipHorizontal => t!("transform.rotate270_flip_horizontal"),
+    };
+    Some(text.into_owned())
 }
 
 pub fn sensitivity(sensitivity: Sensitivity) -> String {

@@ -1,6 +1,7 @@
 // release 版在 Windows 上不顯示主控台視窗
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod assets;
 mod commands;
 mod i18n;
 mod keymap;
@@ -17,7 +18,7 @@ fn main() {
     i18n::init();
 
     gpui_kit::application()
-        .with_assets(gpui_kit::assets::Assets)
+        .with_assets(assets::AppAssets)
         .run(|cx| {
             // 字型維持系統預設（.SystemUIFont），由作業系統決定各語言的顯示
             gpui_kit::init(cx);

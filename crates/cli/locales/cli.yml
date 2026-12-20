@@ -90,8 +90,27 @@ member:
     zh-TW: 完全相同
   similar:
     zh-TW: 相似度 %{percent}%，距離 %{distance}
+  similar_transformed:
+    zh-TW: 相似度 %{percent}%，距離 %{distance}，%{transform}的版本
   undecodable:
     zh-TW: 無法解析
+
+# 旋轉、翻轉後才相似時，這張是建議保留的那張經過什麼轉換的版本
+transform:
+  rotate90:
+    zh-TW: 順時針轉 90°
+  rotate180:
+    zh-TW: 轉 180°
+  rotate270:
+    zh-TW: 逆時針轉 90°
+  flip_horizontal:
+    zh-TW: 左右翻轉
+  flip_vertical:
+    zh-TW: 上下翻轉
+  rotate90_flip_horizontal:
+    zh-TW: 順時針轉 90° 再左右翻轉
+  rotate270_flip_horizontal:
+    zh-TW: 逆時針轉 90° 再左右翻轉
 
 failures:
   header:

@@ -189,7 +189,9 @@ impl Marks {
 
 #[cfg(test)]
 mod tests {
-    use pxcheck_core::{Analysis, ContentHash, GroupMember, GroupOrder, ImageFile, ImageRecord};
+    use pxcheck_core::{
+        Analysis, ContentHash, GroupMember, GroupOrder, ImageFile, ImageRecord, Transform,
+    };
 
     use super::*;
 
@@ -202,7 +204,7 @@ mod tests {
                 modified: None,
             },
             dimensions: Some((10, 10)),
-            perceptual_hash: None,
+            features: None,
             content_hash: ContentHash::of(name.as_bytes()),
         };
         let group = |kind, indices: &[usize]| Group {
@@ -212,6 +214,7 @@ mod tests {
                 .map(|&index| GroupMember {
                     index,
                     distance: Some(0),
+                    transform: Transform::Identity,
                     identical_to_keep: kind == GroupKind::Identical,
                 })
                 .collect(),

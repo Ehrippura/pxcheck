@@ -156,10 +156,40 @@ fn exif_orientation(orientation: u16) -> Vec<u8> {
     exif
 }
 
-/// 一組測試圖片的變形種類。檔名格式為 `s{seed}_{variant}.{ext}`。
-pub const VARIANTS: &[&str] = &["original", "copy", "half", "q60", "bright", "rotated_exif"];
+/// 把顏色換成互補色，亮度不變：`2 × 亮度 − 原值`。灰階的感知雜湊幾乎不變，只能靠顏色區分。
+/// 亮度用 Rec.709 的權重，與 `image` 轉灰階時相同。
+pub fn recolored(image: &RgbImage) -> RgbImage {
+    let mut out = image.clone();
+    for pixel in out.pixels_mut() {
+        let [r, g, b] = pixel.0.map(f32::from);
+        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        pixel.0 = [r, g, b].map(|value| (2.0 * luma - value).round().clamp(0.0, 255.0) as u8);
+    }
+    out
+}
 
-/// 產生一組圖片：原圖與各種變形，回傳 (檔名, 內容)。
+/// 灰階版本（仍存成 RGB）。
+pub fn grayscale(image: &RgbImage) -> RgbImage {
+    DynamicImage::ImageRgb8(image.clone()).grayscale().to_rgb8()
+}
+
+/// 一組測試圖片中要和原圖同組的變形。檔名格式為 `s{seed}_{variant}.{ext}`。
+/// `rotated` 與 `mirrored` 是像素本身被轉過、翻轉過，沒有 EXIF 方向標記。
+pub const VARIANTS: &[&str] = &[
+    "original",
+    "copy",
+    "half",
+    "q60",
+    "bright",
+    "rotated_exif",
+    "rotated",
+    "mirrored",
+];
+
+/// 構圖相同、但顏色不同，不能和原圖同組的版本。
+pub const DISTINCT: &[&str] = &["recolored", "gray"];
+
+/// 產生一組圖片：原圖、各種變形與 [`DISTINCT`] 的版本，回傳 (檔名, 內容)。
 pub fn variant_files(seed: u64) -> Vec<(String, Vec<u8>)> {
     let base = base_image(seed, 640, 480);
     let original = png_bytes(&base);
@@ -176,5 +206,18 @@ pub fn variant_files(seed: u64) -> Vec<(String, Vec<u8>)> {
             format!("s{seed}_rotated_exif.jpg"),
             jpeg_rotated_with_exif(&base, 90),
         ),
+        (
+            format!("s{seed}_rotated.jpg"),
+            jpeg_bytes(&imageops::rotate90(&base), 90),
+        ),
+        (
+            format!("s{seed}_mirrored.jpg"),
+            jpeg_bytes(&imageops::flip_horizontal(&base), 90),
+        ),
+        (
+            format!("s{seed}_recolored.png"),
+            png_bytes(&recolored(&base)),
+        ),
+        (format!("s{seed}_gray.png"), png_bytes(&grayscale(&base))),
     ]
 }
