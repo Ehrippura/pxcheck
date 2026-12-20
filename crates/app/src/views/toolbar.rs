@@ -1,3 +1,5 @@
+use std::path::Path;
+
 use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
@@ -13,6 +15,7 @@ use crate::commands;
 use crate::keymap::{self, Cancel, PickFolder, Rescan};
 use crate::model::{Appearance, Scan};
 
+use super::folder_path::FolderPath;
 use super::text;
 
 /// 頂端工具列：選擇資料夾、目前的資料夾、掃描選項、重新掃描／取消、外觀。
@@ -32,10 +35,7 @@ impl RenderOnce for Toolbar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let state = self.scan.read(cx);
-        let (folder_text, folder_color) = match state.folder() {
-            Some(folder) => (folder.display().to_string(), theme.foreground),
-            None => (t!("toolbar.no_folder").into_owned(), theme.muted_foreground),
-        };
+        let folder = state.folder().map(Path::to_path_buf);
         let recursive = state.recursive();
         let current = state.sensitivity();
         let busy = state.is_busy();
@@ -110,16 +110,7 @@ impl RenderOnce for Toolbar {
             .border_b_1()
             .border_color(theme.border)
             .child(pick_button)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .whitespace_nowrap()
-                    .text_color(folder_color)
-                    .child(folder_text),
-            )
+            .child(FolderPath::new(folder))
             .child(recursive_box)
             .child(
                 h_flex()
