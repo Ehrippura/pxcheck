@@ -6,6 +6,7 @@ mod i18n;
 mod keymap;
 mod menu;
 mod model;
+mod theme;
 mod views;
 mod window;
 

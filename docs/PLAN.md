@@ -61,8 +61,10 @@ pxcheck/
       ├─ keymap.rs            # 動作與快捷鍵的對應、說明清單
       ├─ menu.rs              # 選單列（macOS）與結束程式
       ├─ window.rs            # 視窗建立與生命週期
+      ├─ theme.rs             # 套用淺色／深色主題，跟隨系統時隨系統切換
       ├─ commands/            # 使用者操作流程（對話框 → 模型）
       │  ├─ folder.rs         # 選擇資料夾
+      │  ├─ appearance.rs     # 切換淺色／深色
       │  ├─ disposal.rs       # 確認 → 移走檔案 → 顯示結果；復原的結果
       │  ├─ shortcuts.rs      # 快捷鍵說明
       │  └─ dialog.rs         # 對話框共用的按鈕
@@ -76,6 +78,7 @@ pxcheck/
       │  ├─ disposal.rs       # 移走的方式；在專用執行緒上移動檔案，完成後重新分組
       │  ├─ restore.rs        # 在專用執行緒上把上一次移走的檔案放回原處
       │  ├─ settings.rs       # 設定的讀寫
+      │  ├─ appearance.rs     # 外觀的選項（跟隨系統／淺色／深色）
       │  ├─ paths.rs          # 操作記錄、快取、設定檔的位置
       │  ├─ preview.rs        # 大圖預覽的背景載入
       │  ├─ progress.rs       # 把背景執行緒的進度轉給介面
@@ -83,7 +86,7 @@ pxcheck/
       └─ views/               # 畫面，只負責繪製
          ├─ main_view.rs      # 根畫面，依狀態組合各元件
          ├─ shortcuts.rs      # 把快捷鍵的動作接到模型；快捷鍵說明清單
-         ├─ toolbar.rs        # 選資料夾、含子資料夾、相似度、重新掃描／取消
+         ├─ toolbar.rs        # 選資料夾、含子資料夾、相似度、重新掃描／取消、外觀選單
          ├─ progress_panel.rs # 分析中的進度
          ├─ message_panel.rs  # 置中的訊息（尚未選資料夾、已取消、錯誤、沒有結果）
          ├─ group_list.rs     # 左側群組清單（只繪製看得到的列）與排序選單
@@ -211,7 +214,8 @@ pub trait PerceptualHasher: Send + Sync {
 - 操作記錄：`%LOCALAPPDATA%\pxcheck\actions.log`（其他平台為對應的本機資料夾），每處理一個檔案附加一行 tab 分隔的記錄：時間、方式（recycle-bin／move-to-folder）、結果（ok／skipped／failed／restored／restore-failed）、大小、路徑、目的地或原因。
 - 移走與復原都在自己建立的執行緒上進行：Windows 上需要以 STA 模式初始化 COM，不適合在 GPUI 的背景工作（系統執行緒池）中進行。
 - 分析在背景執行緒進行，進度寫入共用的狀態，介面每 100ms 讀取一次；可中途取消（`AtomicBool`），UI 不會卡住。
-- 設定：含子資料夾、相似度、排序、移走的方式、上次的資料夾，存在 `<設定資料夾>/pxcheck/settings.json`（Windows 為 `%APPDATA%\pxcheck\settings.json`），改變時立即寫入。讀不到或內容不認得時使用預設值。啟動時可以一鍵重新開啟上次的資料夾。
+- 外觀：工具列右端的按鈕（淺色時為太陽、深色時為月亮）選擇跟隨系統（預設）、淺色、深色。分析或移動檔案期間也可以換。
+- 設定：含子資料夾、相似度、排序、移走的方式、上次的資料夾、外觀，存在 `<設定資料夾>/pxcheck/settings.json`（Windows 為 `%APPDATA%\pxcheck\settings.json`），改變時立即寫入。讀不到或內容不認得時使用預設值。啟動時可以一鍵重新開啟上次的資料夾。
 
 ### 快捷鍵
 
@@ -416,6 +420,22 @@ pub trait PerceptualHasher: Send + Sync {
   - 子程序逐一呼叫 `trashItemAtURL`（例如以參數重新執行 pxcheck）速度相同，但要自己處理子程序，沒有採用。
 - Gatekeeper：解壓後加上下載標記再開啟，顯示「未打開「pxcheck」」，按鈕只有「完成」與「丟到垃圾桶」；之後「系統設定 › 隱私權與安全性」中出現「已阻擋「pxcheck」以保護你的 Mac。」與「強制打開」按鈕（測試時沒有按）。
 - 尚未完成：CI 在 GitHub 上執行、Linux 實機、Windows 上執行打包的 zip。
+
+### 深色模式（M5 之後，2026-12-20）
+
+- 畫面的顏色原本就都取自 gpui-component 的主題（`cx.theme()`），沒有寫死的顏色（卡片外圈不是目前的圖片時用透明色），所以只要切換主題。gpui-component 內建淺色與深色兩套，以 `Theme::change` 切換。
+- 設定新增 `appearance`（`system`／`light`／`dark`，預設 `system`），讀到不認得的值時使用預設值。
+- `theme.rs`：
+  - 開啟視窗時（第一次繪製前）與使用者切換時套用。
+  - macOS 另以 `cx.set_window_appearance` 設定 `NSApplication.appearance`，標題列跟著變；跟隨系統時設為 `None`。Windows 與 Linux 上沒有作用，標題列維持系統的樣式。
+  - 以 `observe_window_appearance` 觀察視窗外觀，跟隨系統時隨系統切換。從指定的外觀改回跟隨系統時，視窗的外觀可能稍後才更新，也由這裡再套用一次。
+- 實機檢查（macOS，系統為深色，debug 版，72 張合成圖片）：
+  - 設定為淺色時啟動：畫面與標題列都是淺色。
+  - 從選單切換淺色 → 深色 → 淺色 → 跟隨系統：每次都立即改變，標題列一起變，settings.json 立即寫入。改回跟隨系統後是深色。
+  - 深色下的群組清單、卡片的保留／刪除框線與淡化的縮圖、狀態列、移走檔案的確認對話框、大圖預覽都清楚可讀。
+  - 設定為跟隨系統、深色時重新啟動，啟動畫面就是深色。
+- 沒有在程式執行中切換系統的外觀（會改到系統設定）。這會經過與「改回跟隨系統」相同的 `observe_window_appearance`。
+- 測試共 70 個，數量不變（設定的兩個測試加上 `appearance` 的檢查）。
 
 ## 6. 風險
 

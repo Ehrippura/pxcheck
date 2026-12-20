@@ -1,5 +1,6 @@
 //! 應用程式的狀態（GPUI Entity）與背景工作，不含畫面，也不產生介面文字。
 
+mod appearance;
 mod disposal;
 mod paths;
 mod preview;
@@ -11,6 +12,7 @@ mod scan;
 mod settings;
 mod thumbnails;
 
+pub use appearance::Appearance;
 pub use disposal::{DisposalMethod, DisposalSummary, LogStatus, duplicates_dir};
 pub use preview::PreviewImage;
 pub use restore::RestoreSummary;
