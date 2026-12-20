@@ -23,8 +23,11 @@ pxcheck/
 ├─ .github/workflows/ci.yml   # 三平台的檢查、測試與打包
 ├─ packaging/
 │  ├─ package.sh              # 建置 release 版並依平台打包到 dist/
+│  ├─ icon/pxcheck.png        # 圖示的主圖（1024×1024、透明背景）
 │  ├─ macos/Info.plist        # pxcheck.app 的設定
-│  └─ linux/pxcheck.desktop
+│  ├─ macos/AppIcon.icon/     # Icon Composer 文件：圖層加上亮色白、暗色黑灰的背景，打包時以 actool 編譯
+│  └─ linux/                  # pxcheck.desktop、pxcheck.png
+├─ tools/icons/               # 從主圖產生各平台的圖示檔（cargo run -p pxcheck-icons）
 ├─ crates/core/               # 比對核心，不依賴 GUI，不產生介面文字
 │  ├─ src/
 │  │  ├─ analyze.rs           # 整體流程：掃描 → 讀檔、解碼、雜湊 → 分組；進度、取消
@@ -57,6 +60,8 @@ pxcheck/
 │  ├─ locales/cli.yml
 │  └─ src/ main.rs  args.rs（參數）  report.rs（輸出文字）  progress.rs（進度行）
 └─ crates/app/                # GPUI 主程式
+   ├─ build.rs                # 語系檔變更時重新編譯；Windows 上把圖示嵌入 exe
+   ├─ resources/windows/      # pxcheck.rc、pxcheck.ico（ID 1，gpui 以此設定視窗與工作列的圖示）
    ├─ locales/app.yml         # 介面文字（目前只有 zh-TW）
    └─ src/
       ├─ main.rs              # 進入點，只負責初始化
@@ -500,6 +505,39 @@ pub trait PerceptualHasher: Send + Sync {
   - 卡片上「旋轉 180°後相似度 100%（距離 0）」太長會斷行，`_r90` 也被說成「旋轉 270°後相似」，要使用者反推。改成相似度維持原樣，方向另起一行、從建議保留那張的角度說明。
   - 只有平滑漸層的測試圖，pHash 的位元容易翻轉（DCT 係數多半接近中位數），旋轉後距離到 6～8；單元測試改用幾個不對稱的方塊。
 
+### App 圖示（顏色與旋轉之後，2026-12-20）
+
+- **來源**：使用者提供的 1024×1024 PNG。
+  - 背景本來就是透明的。alpha 為 0 的像素中留有灰色紋理的 RGB，不套用 alpha 的檢視器會顯示成灰底。
+  - 四周另有約 2800 個 alpha 只有 1～2 的雜點。只保留最大的不透明區塊，透明像素的 RGB 清為 0，存成 `packaging/icon/pxcheck.png`。
+- **`tools/icons`**（`cargo run -p pxcheck-icons`）從主圖產生：
+  - Windows：`crates/app/resources/windows/pxcheck.ico`，16～256 共 8 個尺寸，圖案占邊長 94%。
+  - Linux：`packaging/linux/pxcheck.png`（512）。
+  - macOS：Icon Composer 文件的圖層（原尺寸）。
+  - 以預乘 alpha 縮放，否則透明像素的黑色會混進邊緣，淺色底上出現暗邊。
+- **Windows**：`build.rs` 以 embed-resource 嵌入 `pxcheck.rc`（`1 ICON`）。gpui 啟動時以資源 ID 1 載入視窗類別的圖示。實際啟動確認：視窗標題列、工作列、檔案總管都顯示這個圖示。
+- **macOS 的規格**（查證 Apple HIG）：
+  - macOS 的圖示是方形，由系統加上圓角遮罩；匯入背景層時要滿版、不透明。這是 macOS 26 的分層圖示（Icon Composer），Xcode 會從同一個文件產生較早版本用的圖示。
+  - 只有 .icns 時，macOS 26 會把不符合圓角方形範本（1024 畫布中 824×824、邊距 100）的圖示縮小，放進灰色底板。macOS 15 則照原樣顯示，不加遮罩。
+- **macOS 的做法**：
+  - `packaging/macos/AppIcon.icon`：`icon.json` 加上圖層。
+    - 背景以 `fill-specializations` 設定：亮色白（#FFFFFF）、暗色黑灰（#262626）。
+    - 圖層不加 Liquid Glass 效果（`glass: false`），保留原圖的樣子。
+  - `package.sh` 以 `xcrun actool` 編譯出兩個檔案：
+    - `Assets.car`：macOS 26 起使用，依外觀切換背景。
+    - `AppIcon.icns`：macOS 15 使用。
+  - Info.plist 設定 `CFBundleIconName` 與 `CFBundleIconFile`。
+  - 需要 Xcode 26 以上。CI 的 `macos-latest` 已是 macOS 26，預設為 Xcode 26。
+  - 尚未在 Mac 上驗證：
+    - actool 的編譯結果
+    - Finder 與 Dock 在亮色、暗色外觀下的樣子
+    - macOS 15 上的顯示
+  - `icon.json` 依公開專案中 Icon Composer 產生的檔案格式手寫，可以在 Mac 上用 Icon Composer 開啟調整。
+- **Linux**（尚未在 Linux 上確認）：
+  - tar.gz 中加入 `pxcheck.png`。
+  - `.desktop` 加上 `Icon=pxcheck`、`StartupWMClass=pxcheck`。
+  - 視窗設定 `app_id`（Wayland 的 app_id、X11 的 WM_CLASS），讓桌面環境對應到 `.desktop`。
+
 ## 6. 風險
 
 - GPUI 尚未 1.0，API 會變動：用 `=` 釘版本，升級時 gpui-kit 與 gpui 一起升。
@@ -510,5 +548,6 @@ pub trait PerceptualHasher: Send + Sync {
 - gpui-kit 只內嵌預設的一組圖示：使用新圖示前先確認在清單中，不在的話加進 `assets.rs` 的 `ExtraIcons`。
 - 顏色門檻以 Windows 桌布與合成圖片校正，照片種類不同（例如夜景、底片掃描）時可能需要調整；目前固定為 64，介面上不能改。
 - dHash 加上旋轉、翻轉後，平滑的灰階圖片容易碰巧很像（見上面的結果）；預設的 pHash 有足夠的餘裕。
+- macOS 的圖示需要 Xcode 26 以上的 actool，只有 Command Line Tools 時打包會失敗。Icon Composer 文件（`icon.json`）的格式沒有公開的文件，以 Icon Composer 存出的檔案為準。
 - 從資源回收筒復原依原本的路徑與刪除時間找項目：如果同一個路徑在移走後又被刪除過，會還原最新的那個。
 - 「資源回收筒」是 Windows 的用語，macOS 為「垃圾桶」：M5 時依平台調整介面文字。

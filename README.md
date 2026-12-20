@@ -54,8 +54,15 @@ packaging/package.sh   # 建置 release 版，輸出到 dist/
 ```
 
 - Windows（在 Git Bash 中執行）：`pxcheck-<版本>-windows-x86_64.zip`
-- macOS：`pxcheck-<版本>-macos-arm64.zip`，內含 `pxcheck.app` 與 `pxcheck-cli`
-- Linux：`pxcheck-<版本>-linux-x86_64.tar.gz`，內含 `pxcheck`、`pxcheck-cli` 與 `pxcheck.desktop`
+- macOS：`pxcheck-<版本>-macos-arm64.zip`，內含 `pxcheck.app` 與 `pxcheck-cli`。需要 Xcode 26 以上：圖示以 Xcode 的 `actool` 編譯，只有 Command Line Tools 時無法打包
+- Linux：`pxcheck-<版本>-linux-x86_64.tar.gz`，內含 `pxcheck`、`pxcheck-cli`、`pxcheck.desktop` 與 `pxcheck.png`。`pxcheck` 放到 `PATH` 中的資料夾後，以下面的指令加入應用程式選單：
+
+  ```sh
+  install -Dm644 pxcheck.desktop ~/.local/share/applications/pxcheck.desktop
+  install -Dm644 pxcheck.png ~/.local/share/icons/hicolor/512x512/apps/pxcheck.png
+  ```
+
+圖示的主圖是 `packaging/icon/pxcheck.png`（1024×1024、透明背景）。換圖後執行 `cargo run -p pxcheck-icons`，重新產生 Windows、Linux 的圖示檔與 macOS Icon Composer 文件中的圖層，再一起提交。macOS 的背景色（亮色白、暗色黑灰）寫在 `packaging/macos/AppIcon.icon/icon.json`。
 
 macOS 的 `pxcheck.app` 沒有以開發者憑證簽署，從網路下載後第一次開啟會顯示「未打開「pxcheck」」，只有「完成」與「丟到垃圾桶」兩個按鈕。按「完成」後，到「系統設定 › 隱私權與安全性」的「安全性」中按「強制打開」；或解壓後執行下面的指令移除下載標記，之後就能直接開啟：
 

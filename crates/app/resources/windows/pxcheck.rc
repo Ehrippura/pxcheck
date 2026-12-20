@@ -1,0 +1,4 @@
+#pragma code_page(65001)
+// pxcheck.exe 的資源。pxcheck.ico 由 tools/icons 產生。
+// 圖示的 ID 必須是 1：gpui 啟動時以 ID 1 載入視窗與工作列的圖示，檔案總管也顯示這個圖示。
+1 ICON "pxcheck.ico"
