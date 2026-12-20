@@ -27,8 +27,11 @@ use crate::transform::Transform;
 pub const MAX_AGE_DAYS: u32 = 180;
 
 const MAGIC: &[u8; 8] = b"PXCHASH\0";
-/// 第 2 版加入旋轉、翻轉後的雜湊與顏色分布；第 1 版的快取檔視為空的快取。
-const VERSION: u32 = 2;
+/// 版本不同的快取檔視為空的快取，第一次分析時重建。
+/// - 第 2 版加入旋轉、翻轉後的雜湊與顏色分布。
+/// - 第 3 版：原方向的感知雜湊改以縮小的圖計算（見 `features::HASH_SIZE`），格式不變，
+///   但與舊版的雜湊略有差異，不混用。
+const VERSION: u32 = 3;
 /// 讀取時字串長度的上限，避免損毀的檔案讓程式配置大量記憶體。
 const MAX_STRING_BYTES: u32 = 64 * 1024;
 const SECONDS_PER_DAY: u64 = 86_400;
@@ -430,7 +433,13 @@ mod tests {
         cache.save(&path).unwrap();
         assert!(HashCache::load(&path, &DHash).unwrap().is_empty());
 
+        // 舊版的快取檔：雜湊的算法不同，不沿用
         let bytes = fs::read(&path).unwrap();
+        let mut old = bytes.clone();
+        old[MAGIC.len()..MAGIC.len() + 4].copy_from_slice(&(VERSION - 1).to_le_bytes());
+        fs::write(&path, &old).unwrap();
+        assert!(HashCache::load(&path, &PHash::new()).unwrap().is_empty());
+
         fs::write(&path, &bytes[..bytes.len() - 3]).unwrap();
         assert!(HashCache::load(&path, &PHash::new()).unwrap().is_empty());
 

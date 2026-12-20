@@ -8,7 +8,17 @@ use crate::color::{self, ColorSignature};
 use crate::perceptual::{PerceptualHash, PerceptualHasher};
 use crate::transform::Transform;
 
-/// 算旋轉、翻轉後的雜湊與顏色分布時，先把圖縮到長邊不超過這個大小。
+/// 算原方向的感知雜湊前，先把圖縮到長邊不超過這個大小。
+///
+/// 感知雜湊最後只看很小的灰階圖（pHash 為 16×16）。直接把整張大圖轉灰階、再以 Lanczos3 縮小很慢，
+/// 3840×2400 的圖約 56 ms，是解碼的 3 倍。先以 `thumbnail` 縮到 512px 只要約 12 ms，結果幾乎相同：
+/// - 合成圖片的校正結果不變（同一張圖的變形最大 8，不同圖最小 20）。
+/// - 實際桌布與以整張圖計算的雜湊最多差 2 位元，會判為相似的配對距離都不變。
+///
+/// 之前試過縮到 256px，合成圖片中調亮的版本距離從 8 變成 10，校正的餘裕就沒了。
+const HASH_SIZE: u32 = 512;
+
+/// 算旋轉、翻轉後的雜湊與顏色分布時，再縮到長邊不超過這個大小。
 const WORKING_SIZE: u32 = 256;
 
 /// 旋轉、翻轉後的方向使用的門檻：原門檻的一半。
@@ -32,16 +42,13 @@ pub struct Features {
 impl Features {
     /// `image` 已依 EXIF 方向轉正。
     ///
-    /// 原方向的雜湊以整張圖計算，與門檻校正時相同（改用縮小的圖時，調亮的版本距離會變大）。
-    /// 其他方向與顏色以縮小的圖計算，省去把整張大圖轉 7 次的時間。
+    /// 原方向的雜湊以縮到 `HASH_SIZE`（512px）的圖計算；其他方向與顏色以再縮到 `WORKING_SIZE`（256px）的圖計算，
+    /// 省去把大圖轉 7 次的時間。
     pub fn compute(image: &DynamicImage, hasher: &dyn PerceptualHasher) -> Self {
-        let small = if image.width().max(image.height()) > WORKING_SIZE {
-            Cow::Owned(image.thumbnail(WORKING_SIZE, WORKING_SIZE))
-        } else {
-            Cow::Borrowed(image)
-        };
+        let medium = shrink(image, HASH_SIZE);
+        let small = shrink(&medium, WORKING_SIZE);
         Self {
-            hash: hasher.hash(image),
+            hash: hasher.hash(&medium),
             transformed: Transform::OTHERS
                 .iter()
                 .map(|transform| hasher.hash(&transform.apply(&small)))
@@ -79,6 +86,15 @@ impl Features {
                     .transformed
                     .iter()
                     .any(|hash| self.hash.distance(hash) <= transformed))
+    }
+}
+
+/// 把圖縮到長邊不超過 `max_side`（保持比例）；本來就不超過時直接使用。
+fn shrink(image: &DynamicImage, max_side: u32) -> Cow<'_, DynamicImage> {
+    if image.width().max(image.height()) > max_side {
+        Cow::Owned(image.thumbnail(max_side, max_side))
+    } else {
+        Cow::Borrowed(image)
     }
 }
 

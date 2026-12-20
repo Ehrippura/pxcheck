@@ -8,8 +8,11 @@ use pxcheck_core::load_thumbnail;
 
 use super::thumbnails::to_render_image;
 
-/// 預覽圖長邊的像素數上限：在 4K 螢幕上也大致清楚，記憶體約 36 MB 以內。
-const PREVIEW_SIZE: u32 = 3072;
+/// 預覽圖長邊的像素數上限。
+///
+/// 4K（3840×2160、3840×2400）的圖不必縮小就能顯示：把它縮到 3072px 要約 110 ms，是解碼的 5 倍，
+/// 改成 4096 後開啟預覽從約 140 ms 變成約 30 ms。記憶體最多約 64 MB（正方形的圖），一次只保留一張。
+const PREVIEW_SIZE: u32 = 4096;
 
 #[derive(Clone)]
 pub enum PreviewImage {
