@@ -4,5 +4,7 @@ Name=pxcheck
 Comment=Find duplicate and similar images
 Comment[zh_TW]=找出重複或相似的圖片
 Exec=pxcheck
+Icon=pxcheck
+StartupWMClass=pxcheck
 Terminal=false
 Categories=Graphics;Photography;Utility;

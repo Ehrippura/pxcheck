@@ -9,6 +9,12 @@
 	<string>pxcheck</string>
 	<key>CFBundleExecutable</key>
 	<string>pxcheck</string>
+	<!-- 圖示由 packaging/package.sh 以 actool 從 AppIcon.icon 產生到 Contents/Resources：
+	     macOS 26 起讀 Assets.car 中的 AppIcon（依亮色／暗色外觀換背景），較早的版本讀 AppIcon.icns -->
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIconName</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.ehrippura.pxcheck</string>
 	<key>CFBundleInfoDictionaryVersion</key>

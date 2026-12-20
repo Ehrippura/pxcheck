@@ -5,7 +5,10 @@ use std::io;
 use std::path::Path;
 
 use pxcheck_core::perceptual;
-use pxcheck_core::{Analysis, AnalyzeOptions, Error, FailureKind, Group, GroupKind, Progress};
+use pxcheck_core::{
+    Analysis, AnalyzeOptions, Error, FailureKind, Group, GroupKind, GroupMember, Progress,
+    Transform,
+};
 use rust_i18n::t;
 
 use crate::args::ArgsError;
@@ -183,15 +186,7 @@ fn write_group(out: &mut String, root: &Path, analysis: &Analysis, number: usize
         } else if member.identical_to_keep {
             t!("member.identical").into_owned()
         } else {
-            match member.distance {
-                Some(distance) => t!(
-                    "member.similar",
-                    percent = (analysis.similarity(distance) * 100.0).round(),
-                    distance = distance
-                )
-                .into_owned(),
-                None => t!("member.undecodable").into_owned(),
-            }
+            similarity_note(analysis, member)
         };
         let _ = writeln!(
             out,
@@ -200,6 +195,33 @@ fn write_group(out: &mut String, root: &Path, analysis: &Analysis, number: usize
             relative(root, &image.file.path)
         );
     }
+}
+
+/// 與建議保留那張的相似程度；旋轉、翻轉後才相似時，說明這張是建議保留的那張經過什麼轉換的版本。
+fn similarity_note(analysis: &Analysis, member: &GroupMember) -> String {
+    let Some(distance) = member.distance else {
+        return t!("member.undecodable").into_owned();
+    };
+    let percent = (analysis.similarity(distance) * 100.0).round();
+    let transform = match member.transform.inverse() {
+        Transform::Identity => {
+            return t!("member.similar", percent = percent, distance = distance).into_owned();
+        }
+        Transform::Rotate90 => t!("transform.rotate90"),
+        Transform::Rotate180 => t!("transform.rotate180"),
+        Transform::Rotate270 => t!("transform.rotate270"),
+        Transform::FlipHorizontal => t!("transform.flip_horizontal"),
+        Transform::FlipVertical => t!("transform.flip_vertical"),
+        Transform::Rotate90FlipHorizontal => t!("transform.rotate90_flip_horizontal"),
+        Transform::Rotate270FlipHorizontal => t!("transform.rotate270_flip_horizontal"),
+    };
+    t!(
+        "member.similar_transformed",
+        transform = transform,
+        percent = percent,
+        distance = distance
+    )
+    .into_owned()
 }
 
 fn failure_reason(kind: &FailureKind) -> String {

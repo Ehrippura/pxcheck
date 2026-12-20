@@ -38,6 +38,8 @@ pub struct ImageCard {
     pub path: PathBuf,
     pub role: CardRole,
     pub relation: String,
+    /// 旋轉、翻轉後才相似時的說明，顯示在關係下方。
+    pub orientation: Option<String>,
     pub name: String,
     pub folder: String,
     pub details: String,
@@ -114,6 +116,9 @@ impl RenderOnce for ImageCard {
                             })
                             .child(self.relation),
                     )
+                    .when_some(self.orientation, |this, orientation| {
+                        this.child(ellipsis(orientation).text_xs().text_color(theme.info))
+                    })
                     .child(ellipsis(self.name).font_weight(FontWeight::SEMIBOLD))
                     .child(
                         ellipsis(self.folder)

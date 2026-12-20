@@ -14,6 +14,9 @@ pub fn open_main_window(cx: &mut App) {
             title: Some(APP_NAME.into()),
             ..Default::default()
         }),
+        // Linux：桌面環境以此（Wayland 的 app_id、X11 的 WM_CLASS）對應 pxcheck.desktop，
+        // 在工作列等處顯示其中的圖示。其他平台不使用。
+        app_id: Some(APP_NAME.into()),
         ..Default::default()
     };
 

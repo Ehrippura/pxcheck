@@ -5206,6 +5206,7 @@ name = "pxcheck"
 version = "0.1.0"
 dependencies = [
  "dirs 6.0.0",
+ "embed-resource",
  "gpui-kit",
  "image",
  "pxcheck-core",
@@ -5236,6 +5237,13 @@ dependencies = [
  "thiserror 2.0.21",
  "trash",
  "walkdir 3.1.1",
+]
+
+[[package]]
+name = "pxcheck-icons"
+version = "0.1.0"
+dependencies = [
+ "image",
 ]
 
 [[package]]

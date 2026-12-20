@@ -3,6 +3,7 @@
 
 mod disposal_dialog;
 mod failure_list;
+mod folder_path;
 mod group_detail;
 mod group_list;
 mod image_card;

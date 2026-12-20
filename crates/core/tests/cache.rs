@@ -69,7 +69,7 @@ fn second_analysis_reuses_the_cache_and_finds_the_same_groups() {
     for (a, b) in second.images.iter().zip(&uncached.images) {
         assert_eq!(a.file, b.file);
         assert_eq!(a.content_hash, b.content_hash);
-        assert_eq!(a.perceptual_hash, b.perceptual_hash);
+        assert_eq!(a.features, b.features);
         assert_eq!(a.dimensions, b.dimensions);
     }
 

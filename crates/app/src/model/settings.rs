@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use pxcheck_core::{GroupOrder, Sensitivity};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use super::appearance::Appearance;
 use super::disposal::DisposalMethod;
 use super::paths;
 
@@ -28,6 +29,9 @@ pub struct Settings {
     pub disposal: DisposalMethod,
     /// 上次分析的資料夾。
     pub last_folder: Option<PathBuf>,
+    /// 淺色、深色或跟隨系統。
+    #[serde(with = "named")]
+    pub appearance: Appearance,
 }
 
 impl Default for Settings {
@@ -38,6 +42,7 @@ impl Default for Settings {
             order: GroupOrder::default(),
             disposal: DisposalMethod::default(),
             last_folder: None,
+            appearance: Appearance::default(),
         }
     }
 }
@@ -100,6 +105,14 @@ impl Named for DisposalMethod {
     ];
 }
 
+impl Named for Appearance {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (Appearance::System, "system"),
+        (Appearance::Light, "light"),
+        (Appearance::Dark, "dark"),
+    ];
+}
+
 impl Named for GroupOrder {
     const NAMES: &'static [(Self, &'static str)] = &[
         (GroupOrder::Kind, "kind"),
@@ -148,6 +161,7 @@ mod tests {
             order: GroupOrder::Reclaimable,
             disposal: DisposalMethod::DuplicatesFolder,
             last_folder: Some(PathBuf::from("F:/照片")),
+            appearance: Appearance::Dark,
         };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);
@@ -159,6 +173,7 @@ mod tests {
             json.contains("\"disposal\": \"duplicates-folder\""),
             "{json}"
         );
+        assert!(json.contains("\"appearance\": \"dark\""), "{json}");
     }
 
     #[test]
@@ -169,13 +184,14 @@ mod tests {
 
         fs::write(
             &path,
-            r#"{ "recursive": false, "sensitivity": "extreme", "order": 3, "future": 1 }"#,
+            r#"{ "recursive": false, "sensitivity": "extreme", "order": 3, "appearance": "sepia", "future": 1 }"#,
         )
         .unwrap();
         let loaded = Settings::load_from(&path);
         assert!(!loaded.recursive);
         assert_eq!(loaded.sensitivity, Sensitivity::default());
         assert_eq!(loaded.order, GroupOrder::default());
+        assert_eq!(loaded.appearance, Appearance::default());
 
         fs::write(&path, b"not json").unwrap();
         assert_eq!(Settings::load_from(&path), Settings::default());

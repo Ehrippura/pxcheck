@@ -9,6 +9,8 @@
 - 選擇資料夾後掃描其中的圖片（可包含子資料夾）
 - 找出內容完全相同的檔案（檔案雜湊）
 - 找出視覺上相似的圖片（感知雜湊，預設 pHash，演算法可替換），可調整相似度門檻
+- 也比對顏色分布：構圖相同但換了配色的圖不會被當成重複
+- 找得到像素被旋轉、鏡像過的複本，並說明是哪個方向的版本
 - 依群組顯示疑似重複的圖片，每張圖提供「保留／刪除」按鈕；每組可「只保留建議的」或「全部保留」；內容完全相同的群組可以一鍵處理
 - 群組可依種類、可釋放的空間、張數、路徑排序
 - 在程式內預覽大圖，並可直接標記保留／刪除
@@ -52,8 +54,15 @@ packaging/package.sh   # 建置 release 版，輸出到 dist/
 ```
 
 - Windows（在 Git Bash 中執行）：`pxcheck-<版本>-windows-x86_64.zip`
-- macOS：`pxcheck-<版本>-macos-arm64.zip`，內含 `pxcheck.app` 與 `pxcheck-cli`
-- Linux：`pxcheck-<版本>-linux-x86_64.tar.gz`，內含 `pxcheck`、`pxcheck-cli` 與 `pxcheck.desktop`
+- macOS：`pxcheck-<版本>-macos-arm64.zip`，內含 `pxcheck.app` 與 `pxcheck-cli`。需要 Xcode 26 以上：圖示以 Xcode 的 `actool` 編譯，只有 Command Line Tools 時無法打包
+- Linux：`pxcheck-<版本>-linux-x86_64.tar.gz`，內含 `pxcheck`、`pxcheck-cli`、`pxcheck.desktop` 與 `pxcheck.png`。`pxcheck` 放到 `PATH` 中的資料夾後，以下面的指令加入應用程式選單：
+
+  ```sh
+  install -Dm644 pxcheck.desktop ~/.local/share/applications/pxcheck.desktop
+  install -Dm644 pxcheck.png ~/.local/share/icons/hicolor/512x512/apps/pxcheck.png
+  ```
+
+圖示的主圖是 `packaging/icon/pxcheck.png`（1024×1024、透明背景）。換圖後執行 `cargo run -p pxcheck-icons`，重新產生 Windows、Linux 的圖示檔與 macOS Icon Composer 文件中的圖層，再一起提交。macOS 的背景色（亮色白、暗色黑灰）寫在 `packaging/macos/AppIcon.icon/icon.json`。
 
 macOS 的 `pxcheck.app` 沒有以開發者憑證簽署，從網路下載後第一次開啟會顯示「未打開「pxcheck」」，只有「完成」與「丟到垃圾桶」兩個按鈕。按「完成」後，到「系統設定 › 隱私權與安全性」的「安全性」中按「強制打開」；或解壓後執行下面的指令移除下載標記，之後就能直接開啟：
 

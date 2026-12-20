@@ -5,8 +5,9 @@ use std::collections::HashMap;
 
 use rayon::prelude::*;
 
-use crate::perceptual::PerceptualHash;
+use crate::features::Features;
 use crate::record::ImageRecord;
+use crate::transform::Transform;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKind {
@@ -20,8 +21,11 @@ pub enum GroupKind {
 pub struct GroupMember {
     /// 在 `images` 中的索引。
     pub index: usize,
-    /// 與建議保留那張的感知雜湊距離；任一方無法解碼時為 `None`。
+    /// 與建議保留那張的感知雜湊距離（取最接近的方向）；任一方無法解碼時為 `None`。
     pub distance: Option<u32>,
+    /// 這張經過此旋轉或翻轉後最像建議保留的那張；[`Transform::Identity`] 表示不必轉換。
+    /// 反過來說，這張是建議保留的那張經過 `transform.inverse()` 的版本。
+    pub transform: Transform,
     /// 內容是否與建議保留的那張完全相同。
     pub identical_to_keep: bool,
 }
@@ -74,7 +78,8 @@ impl GroupOrder {
 /// 分組。
 ///
 /// - 內容雜湊相同的圖片歸為一組。
-/// - 感知雜湊距離 ≤ `threshold` 的兩張圖歸為一組。
+/// - 顏色分布相近、而且原方向的感知雜湊距離 ≤ `threshold`（旋轉、翻轉後的方向用一半的門檻）
+///   的兩張圖歸為一組（見 [`Features::is_similar`]）。
 /// - 關係會連鎖：A 像 B、B 像 C 時 A、B、C 同組，即使 A 與 C 的距離超過門檻；
 ///   成員的 `distance` 一律是與建議保留那張的距離，讓使用者能看出差異。
 pub fn find_groups(images: &[ImageRecord], threshold: u32) -> Vec<Group> {
@@ -104,7 +109,7 @@ pub fn find_groups(images: &[ImageRecord], threshold: u32) -> Vec<Group> {
     let mut groups: Vec<Group> = members_by_root
         .into_values()
         .filter(|members| members.len() > 1)
-        .map(|members| build_group(images, members))
+        .map(|members| build_group(images, members, threshold))
         .collect();
     sort_groups(images, &mut groups, GroupOrder::Kind);
     groups
@@ -128,30 +133,30 @@ pub fn sort_groups(images: &[ImageRecord], groups: &mut [Group], order: GroupOrd
     }
 }
 
-/// 兩兩比對感知雜湊，回傳距離不超過門檻的配對。
+/// 兩兩比對，回傳相似的配對。
 ///
-/// n 張圖需要 n(n-1)/2 次比對，每次只是 XOR 加 popcount；1 萬張約 5×10⁷ 次。
-/// 數量再大（約 5 萬張以上）時可改用 BK-tree。
+/// n 張圖需要 n(n-1)/2 次比對，每次是比較顏色的 13 個位元組，加上最多 8 個方向的
+/// XOR 與 popcount；1 萬張約 5×10⁷ 次。數量再大（約 5 萬張以上）時可改用 BK-tree。
 fn similar_pairs(images: &[ImageRecord], threshold: u32) -> Vec<(usize, usize)> {
-    let hashed: Vec<(usize, &PerceptualHash)> = images
+    let decoded: Vec<(usize, &Features)> = images
         .iter()
         .enumerate()
-        .filter_map(|(index, image)| image.perceptual_hash.as_ref().map(|hash| (index, hash)))
+        .filter_map(|(index, image)| image.features.as_ref().map(|features| (index, features)))
         .collect();
 
-    hashed
+    decoded
         .par_iter()
         .enumerate()
-        .flat_map_iter(|(position, &(a, hash_a))| {
-            hashed[position + 1..]
+        .flat_map_iter(|(position, &(a, features_a))| {
+            decoded[position + 1..]
                 .iter()
-                .filter(move |(_, hash_b)| hash_a.distance(hash_b) <= threshold)
+                .filter(move |(_, features_b)| features_a.is_similar(features_b, threshold))
                 .map(move |&(b, _)| (a, b))
         })
         .collect()
 }
 
-fn build_group(images: &[ImageRecord], indices: Vec<usize>) -> Group {
+fn build_group(images: &[ImageRecord], indices: Vec<usize>, threshold: u32) -> Group {
     let keep = *indices
         .iter()
         .max_by(|&&a, &&b| compare_keep_priority(&images[a], &images[b]))
@@ -163,14 +168,18 @@ fn build_group(images: &[ImageRecord], indices: Vec<usize>) -> Group {
         .map(|index| {
             let image = &images[index];
             let identical_to_keep = image.content_hash == keep_image.content_hash;
-            let distance = match (&keep_image.perceptual_hash, &image.perceptual_hash) {
-                (Some(a), Some(b)) => Some(a.distance(b)),
-                _ if identical_to_keep => Some(0),
-                _ => None,
+            let (distance, transform) = match (&keep_image.features, &image.features) {
+                (Some(a), Some(b)) => {
+                    let (distance, transform) = a.closest(b, threshold);
+                    (Some(distance), transform)
+                }
+                _ if identical_to_keep => (Some(0), Transform::Identity),
+                _ => (None, Transform::Identity),
             };
             GroupMember {
                 index,
                 distance,
+                transform,
                 identical_to_keep,
             }
         })
@@ -262,8 +271,19 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::*;
+    use crate::color::ColorSignature;
     use crate::content_hash::ContentHash;
+    use crate::perceptual::PerceptualHash;
     use crate::scan::ImageFile;
+
+    /// 對稱的圖（每個方向的雜湊都相同），顏色都一樣。
+    fn features(hash: u64) -> Features {
+        Features {
+            hash: PerceptualHash::from_u64(hash),
+            transformed: vec![PerceptualHash::from_u64(hash); Transform::OTHERS.len()].into(),
+            colors: ColorSignature::of(&image::DynamicImage::new_rgb8(1, 1)),
+        }
+    }
 
     fn record(name: &str, phash: Option<u64>, content: &[u8], pixels: (u32, u32)) -> ImageRecord {
         ImageRecord {
@@ -273,7 +293,7 @@ mod tests {
                 modified: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(100)),
             },
             dimensions: phash.map(|_| pixels),
-            perceptual_hash: phash.map(PerceptualHash::from_u64),
+            features: phash.map(features),
             content_hash: ContentHash::of(content),
         }
     }
@@ -340,6 +360,37 @@ mod tests {
         assert_eq!(groups[0].keep(), 0);
         let distances: Vec<_> = groups[0].members.iter().map(|m| m.distance).collect();
         assert_eq!(distances, [Some(0), Some(4), Some(8)]);
+    }
+
+    #[test]
+    fn rotated_copy_groups_and_reports_its_transform() {
+        let mut rotated = record("rotated.jpg", Some(u64::MAX), b"r", (10, 10));
+        let features = rotated.features.as_mut().unwrap();
+        // 這張旋轉 180° 後的雜湊與 a 只差 1 位元
+        let position = Transform::OTHERS
+            .iter()
+            .position(|&transform| transform == Transform::Rotate180)
+            .unwrap();
+        features.transformed[position] = PerceptualHash::from_u64(1);
+        let images = vec![record("a.jpg", Some(0), b"a", (100, 100)), rotated];
+
+        let groups = find_groups(&images, 2);
+        assert_eq!(groups.len(), 1);
+        let member = &groups[0].members[1];
+        assert_eq!(member.distance, Some(1));
+        assert_eq!(member.transform, Transform::Rotate180);
+        assert_eq!(groups[0].members[0].transform, Transform::Identity);
+    }
+
+    #[test]
+    fn different_colors_do_not_group() {
+        let mut blue = record("blue.jpg", Some(0), b"blue", (10, 10));
+        blue.features.as_mut().unwrap().colors =
+            ColorSignature::of(&image::DynamicImage::ImageRgb8(
+                image::RgbImage::from_pixel(4, 4, image::Rgb([20, 40, 200])),
+            ));
+        let images = vec![record("gray.jpg", Some(0), b"gray", (10, 10)), blue];
+        assert!(find_groups(&images, 2).is_empty());
     }
 
     #[test]

@@ -4,12 +4,12 @@ use std::io;
 
 use pxcheck_core::{
     DisposeError, FailureKind, GroupKind, GroupMember, GroupOrder, Progress, RestoreError,
-    Sensitivity,
+    Sensitivity, Transform,
 };
 use rust_i18n::t;
 
 use crate::i18n::platform_key;
-use crate::model::{DisposalMethod, GroupMarks, LogStatus, ScanError, ScanResults};
+use crate::model::{Appearance, DisposalMethod, GroupMarks, LogStatus, ScanError, ScanResults};
 
 /// 常見的 I/O 錯誤使用自己的翻譯，不直接顯示作業系統的訊息，
 /// 因為那會跟著系統語言（例如日文 Windows 會顯示日文）。
@@ -22,6 +22,15 @@ pub fn scan_error(error: &ScanError) -> String {
             _ => t!("error.io", detail = err).into_owned(),
         },
     }
+}
+
+pub fn appearance(appearance: Appearance) -> String {
+    match appearance {
+        Appearance::System => t!("appearance.system"),
+        Appearance::Light => t!("appearance.light"),
+        Appearance::Dark => t!("appearance.dark"),
+    }
+    .into_owned()
 }
 
 pub fn group_order(order: GroupOrder) -> String {
@@ -178,6 +187,27 @@ pub fn member_relation(member: &GroupMember, is_keep: bool, results: &ScanResult
         .into_owned(),
         None => t!("member.undecodable").into_owned(),
     }
+}
+
+/// 旋轉、翻轉後才相似時，說明這張是建議保留的那張經過什麼轉換的版本，例如「順時針轉 90°的版本」。
+pub fn member_orientation(member: &GroupMember) -> Option<String> {
+    let transform = transform(member.transform.inverse())?;
+    Some(t!("member.orientation", transform = transform).into_owned())
+}
+
+/// 旋轉、翻轉的說明；不必轉換時為 `None`。
+fn transform(transform: Transform) -> Option<String> {
+    let text = match transform {
+        Transform::Identity => return None,
+        Transform::Rotate90 => t!("transform.rotate90"),
+        Transform::Rotate180 => t!("transform.rotate180"),
+        Transform::Rotate270 => t!("transform.rotate270"),
+        Transform::FlipHorizontal => t!("transform.flip_horizontal"),
+        Transform::FlipVertical => t!("transform.flip_vertical"),
+        Transform::Rotate90FlipHorizontal => t!("transform.rotate90_flip_horizontal"),
+        Transform::Rotate270FlipHorizontal => t!("transform.rotate270_flip_horizontal"),
+    };
+    Some(text.into_owned())
 }
 
 pub fn sensitivity(sensitivity: Sensitivity) -> String {

@@ -1,5 +1,9 @@
+use std::path::Path;
+
+use gpui_kit::assets::IconName;
 use gpui_kit::component::button::{Button, ButtonGroup, ButtonVariants as _};
 use gpui_kit::component::checkbox::Checkbox;
+use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _, h_flex,
 };
@@ -9,12 +13,13 @@ use rust_i18n::t;
 
 use crate::commands;
 use crate::keymap::{self, Cancel, PickFolder, Rescan};
-use crate::model::Scan;
+use crate::model::{Appearance, Scan};
 
+use super::folder_path::FolderPath;
 use super::text;
 
-/// 頂端工具列：選擇資料夾、目前的資料夾、掃描選項、重新掃描／取消。
-/// 分析或移動檔案期間只能取消，其他設定暫時停用。
+/// 頂端工具列：選擇資料夾、目前的資料夾、掃描選項、重新掃描／取消、外觀。
+/// 分析或移動檔案期間只能取消與換外觀，其他設定暫時停用。
 #[derive(IntoElement)]
 pub struct Toolbar {
     scan: Entity<Scan>,
@@ -30,14 +35,12 @@ impl RenderOnce for Toolbar {
     fn render(self, _: &mut Window, cx: &mut App) -> impl IntoElement {
         let theme = cx.theme();
         let state = self.scan.read(cx);
-        let (folder_text, folder_color) = match state.folder() {
-            Some(folder) => (folder.display().to_string(), theme.foreground),
-            None => (t!("toolbar.no_folder").into_owned(), theme.muted_foreground),
-        };
+        let folder = state.folder().map(Path::to_path_buf);
         let recursive = state.recursive();
         let current = state.sensitivity();
         let busy = state.is_busy();
         let has_folder = state.folder().is_some();
+        let appearance = state.appearance();
 
         let scan = self.scan.clone();
         let pick_button = Button::new("pick-folder")
@@ -107,16 +110,7 @@ impl RenderOnce for Toolbar {
             .border_b_1()
             .border_color(theme.border)
             .child(pick_button)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .whitespace_nowrap()
-                    .text_color(folder_color)
-                    .child(folder_text),
-            )
+            .child(FolderPath::new(folder))
             .child(recursive_box)
             .child(
                 h_flex()
@@ -130,5 +124,33 @@ impl RenderOnce for Toolbar {
                     .child(sensitivity),
             )
             .child(action)
+            .child(appearance_menu(
+                self.scan.clone(),
+                appearance,
+                theme.is_dark(),
+            ))
     }
+}
+
+/// 選擇外觀的按鈕與選單。圖示是目前的淺色或深色，跟隨系統時也一樣。
+fn appearance_menu(scan: Entity<Scan>, current: Appearance, dark: bool) -> impl IntoElement {
+    Button::new("appearance")
+        .ghost()
+        .icon(if dark { IconName::Moon } else { IconName::Sun })
+        .tooltip(t!("appearance.tip", appearance = text::appearance(current)).into_owned())
+        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+            Appearance::ALL.into_iter().fold(
+                menu.label(t!("appearance.title").into_owned()),
+                |menu, option| {
+                    let scan = scan.clone();
+                    menu.item(
+                        PopupMenuItem::new(text::appearance(option))
+                            .checked(option == current)
+                            .on_click(move |_, window, cx| {
+                                commands::set_appearance(&scan, option, window, cx)
+                            }),
+                    )
+                },
+            )
+        })
 }

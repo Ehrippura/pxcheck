@@ -78,6 +78,7 @@ impl GroupDetail {
                     path: path.clone(),
                     role,
                     relation: text::member_relation(member, is_keep, results),
+                    orientation: text::member_orientation(member),
                     name: path
                         .file_name()
                         .map(|name| name.to_string_lossy().into_owned())

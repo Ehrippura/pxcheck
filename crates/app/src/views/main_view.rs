@@ -6,6 +6,7 @@ use rust_i18n::t;
 use crate::commands;
 use crate::keymap;
 use crate::model::{Scan, ScanEvent, ScanState, Selection};
+use crate::theme;
 
 use super::failure_list::FailureList;
 use super::group_detail::GroupDetail;
@@ -35,6 +36,8 @@ pub struct MainView {
 impl MainView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let scan = cx.new(Scan::new);
+        // 在第一次繪製前套用設定中的外觀
+        theme::apply(scan.read(cx).appearance(), window, cx);
         let thumbnails = scan.read(cx).thumbnails().clone();
         let preview = scan.read(cx).preview().clone();
         let subscriptions = vec![
@@ -45,6 +48,10 @@ impl MainView {
             }),
             cx.observe(&thumbnails, |_, _, cx| cx.notify()),
             cx.observe(&preview, |_, _, cx| cx.notify()),
+            cx.observe_window_appearance(window, |this, window, cx| {
+                let appearance = this.scan.read(cx).appearance();
+                theme::appearance_changed(appearance, window, cx);
+            }),
             cx.subscribe_in(&scan, window, |_, scan, event, window, cx| match event {
                 ScanEvent::Disposed(summary) => {
                     commands::show_disposal_result(scan, summary, window, cx)
