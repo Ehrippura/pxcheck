@@ -65,14 +65,21 @@ impl RenderOnce for Toolbar {
 
         let scan = self.scan.clone();
         let sensitivity = ButtonGroup::new("sensitivity")
-            .outline()
             .small()
             .children(Sensitivity::ALL.into_iter().map(|option| {
-                Button::new(SharedString::from(format!("sensitivity-{option:?}")))
+                let selected = option == current;
+                let button = Button::new(SharedString::from(format!("sensitivity-{option:?}")))
                     .label(text::sensitivity(option))
                     .tooltip(text::sensitivity_tip(option))
-                    .selected(option == current)
-                    .disabled(busy)
+                    .selected(selected)
+                    .disabled(busy);
+                // 外框樣式的選取狀態只把背景調深一點，深色模式下幾乎看不出來；
+                // 選取的項目改用實心的主色，其他維持外框。
+                if selected {
+                    button.primary()
+                } else {
+                    button.outline()
+                }
             }))
             .on_click(move |clicked: &Vec<usize>, _, cx| {
                 if let Some(&index) = clicked.first() {
