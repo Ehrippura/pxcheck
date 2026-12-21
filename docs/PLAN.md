@@ -57,16 +57,16 @@ pxcheck/
 │  ├─ tests/cache.rs          # 第二次分析沿用快取、檔案變更與刪除
 │  └─ examples/make_samples.rs # 產生手動測試用的範例圖片
 ├─ crates/cli/                # 驗證演算法用的命令列工具
-│  ├─ locales/cli.yml
-│  └─ src/ main.rs  args.rs（參數）  report.rs（輸出文字）  progress.rs（進度行）
+│  ├─ locales/cli.yml         # 命令列的文字（zh-TW、en、ja）
+│  └─ src/ main.rs  args.rs（參數、--lang）  report.rs（輸出文字）  progress.rs（進度行）
 └─ crates/app/                # GPUI 主程式
    ├─ build.rs                # 語系檔變更時重新編譯；Windows 上把圖示嵌入 exe
    ├─ resources/windows/      # pxcheck.rc、pxcheck.ico（ID 1，gpui 以此設定視窗與工作列的圖示）
-   ├─ locales/app.yml         # 介面文字（目前只有 zh-TW）
+   ├─ locales/app.yml         # 介面文字（zh-TW、en、ja）
    └─ src/
       ├─ main.rs              # 進入點，只負責初始化
       ├─ assets.rs            # 圖示資源：gpui-kit 預設的一組加上另外內嵌的圖示
-      ├─ i18n.rs              # 語系設定；依平台選翻譯 key（platform_key）
+      ├─ i18n.rs              # 套用語言；依平台選翻譯 key（platform_key）；翻譯是否齊全的測試
       ├─ keymap.rs            # 動作與快捷鍵的對應、說明清單
       ├─ menu.rs              # 選單列（macOS）與結束程式
       ├─ window.rs            # 視窗建立與生命週期
@@ -74,6 +74,7 @@ pxcheck/
       ├─ commands/            # 使用者操作流程（對話框 → 模型）
       │  ├─ folder.rs         # 選擇資料夾
       │  ├─ appearance.rs     # 切換淺色／深色
+      │  ├─ language.rs       # 切換介面語言：文字、選單列，並重繪視窗
       │  ├─ disposal.rs       # 確認 → 移走檔案 → 顯示結果；復原的結果
       │  ├─ shortcuts.rs      # 快捷鍵說明
       │  └─ dialog.rs         # 對話框共用的按鈕
@@ -88,6 +89,7 @@ pxcheck/
       │  ├─ restore.rs        # 在專用執行緒上把上一次移走的檔案放回原處
       │  ├─ settings.rs       # 設定的讀寫
       │  ├─ appearance.rs     # 外觀的選項（跟隨系統／淺色／深色）
+      │  ├─ language.rs       # 介面語言的選項（繁體中文／English／日本語）與語系代碼
       │  ├─ paths.rs          # 操作記錄、快取、設定檔的位置
       │  ├─ preview.rs        # 大圖預覽的背景載入
       │  ├─ progress.rs       # 把背景執行緒的進度轉給介面
@@ -95,7 +97,7 @@ pxcheck/
       └─ views/               # 畫面，只負責繪製
          ├─ main_view.rs      # 根畫面，依狀態組合各元件
          ├─ shortcuts.rs      # 把快捷鍵的動作接到模型；快捷鍵說明清單
-         ├─ toolbar.rs        # 選資料夾、含子資料夾、相似度、重新掃描／取消、外觀選單
+         ├─ toolbar.rs        # 選資料夾、含子資料夾、相似度、重新掃描／取消、語言與外觀選單
          ├─ folder_path.rs    # 工具列中目前的資料夾，分段顯示，放不下時省略前面幾段
          ├─ progress_panel.rs # 分析中的進度
          ├─ message_panel.rs  # 置中的訊息（尚未選資料夾、已取消、錯誤、沒有結果）
@@ -120,14 +122,16 @@ pxcheck/
   - `main.rs` 只做初始化。
   - 新功能依職責放進對應模組，單一檔案變大時再拆。
 - **多語系**
-  - 介面以繁體中文為主，但所有介面文字都放在 `locales/app.yml`，程式用 `t!("key")` 取用，不寫死在程式碼裡。
+  - 支援繁體中文（預設）、英文、日文。所有介面文字都放在 `locales/app.yml`，程式用 `t!("key")` 取用，不寫死在程式碼裡；標點也一樣（中日文用全形、英文用半形），程式中只留 `·`、`×`、`…` 這類各語言共用的符號。
   - 錯誤在 model 中以型別保存，由 view 在顯示時翻譯。
   - 常見的 I/O 錯誤使用自己的翻譯，不直接顯示作業系統的訊息，因為它會跟著系統語言。
   - 語系由 rust-i18n 全域保存，gpui-component 內建元件的文字也會一起切換。
-  - 不依作業系統語言自動選擇介面語言，之後在設定中讓使用者選。
+  - 不依作業系統語言自動選擇介面語言。app 由使用者在工具列的語言選單中選，存在設定中；CLI 以 `--lang` 指定。沒有指定時都是繁體中文。
   - 新增語系的步驟：
-    1. 在 `app.yml` 每個 key 下加上翻譯。
-    2. 把語系加入 `i18n::SUPPORTED_LOCALES`。
+    1. 在 `app.yml`、`cli.yml` 每個 key 下加上翻譯，並在 `language.name` 加上該語言自己的名稱。
+    2. 把語系加入 `model::Language`（app）與 `args::LANGUAGES`（CLI）。
+    3. 語系代碼用 gpui-component 也有的（見它的 `locales/ui.yml`），內建元件的文字才會跟著切換。
+  - 測試檢查：程式中用到的每個 key 在每個語言都有翻譯；`app.yml` 中每個語言的 key 都相同。
   - 語系檔在編譯時讀入。app 與 cli 的 `build.rs` 讓 cargo 在語系檔變更時重新編譯，否則只改語系檔時程式會繼續顯示舊文字。
   - CLI 也一樣，文字放在 `crates/cli/locales/cli.yml`。
 - **字型維持系統預設**（`.SystemUIFont`），不依語系強制指定，讓作業系統決定各語言的顯示方式。
@@ -268,7 +272,8 @@ pub trait PerceptualHasher: Send + Sync {
 - 移走與復原都在自己建立的執行緒上進行：Windows 上需要以 STA 模式初始化 COM，不適合在 GPUI 的背景工作（系統執行緒池）中進行。
 - 分析在背景執行緒進行，進度寫入共用的狀態，介面每 100ms 讀取一次；可中途取消（`AtomicBool`），UI 不會卡住。
 - 外觀：工具列右端的按鈕（淺色時為太陽、深色時為月亮）選擇跟隨系統（預設）、淺色、深色。分析或移動檔案期間也可以換。
-- 設定：含子資料夾、相似度、排序、移走的方式、上次的資料夾、外觀，存在 `<設定資料夾>/pxcheck/settings.json`（Windows 為 `%APPDATA%\pxcheck\settings.json`），改變時立即寫入。讀不到或內容不認得時使用預設值。啟動時可以一鍵重新開啟上次的資料夾。
+- 語言：外觀按鈕左邊的按鈕（文A 圖示）選擇繁體中文（預設）、English、日本語。選單中各語言以自己的名稱列出。選了立即切換，分析或移動檔案期間也可以換。
+- 設定：含子資料夾、相似度、排序、移走的方式、上次的資料夾、外觀、語言，存在 `<設定資料夾>/pxcheck/settings.json`（Windows 為 `%APPDATA%\pxcheck\settings.json`），改變時立即寫入。讀不到或內容不認得時使用預設值。啟動時可以一鍵重新開啟上次的資料夾。
 
 ### 快捷鍵
 
@@ -633,6 +638,30 @@ pub trait PerceptualHasher: Send + Sync {
   - 淺色：選取的那段黑底白字。
   - 分析中三段都停用，選取的那段仍有淡灰（淺色）或灰（深色）的底，看得出目前的選擇。
 - 測試共 87 個，數量不變，全部通過。
+
+### 英文與日文（相似度切換器之後，2026-12-21）
+
+- **語言的選擇**：
+  - 不依作業系統語言決定，預設仍是繁體中文。
+  - app：工具列外觀按鈕左邊加上語言按鈕（Lucide 的 `languages` 圖示，文A；預設的圖示組沒有，加進 `ExtraIcons`）。選單中各語言以自己的名稱列出（`t!("language.name", locale = …)`），看不懂目前的語言也找得到自己的。選擇存在設定的 `language`（`zh-TW`／`en`／`ja`），舊的設定檔沒有這個欄位時為繁體中文。
+  - 切換時（`commands::set_language`）：套用語系、重新設定選單列（macOS 的選單文字在設定時決定）、重繪所有視窗。狀態與錯誤都以型別保存，重繪後就是新的語言；分析或移動檔案期間也可以換。開啟視窗時以設定中的語言套用一次。
+  - CLI：`--lang <zh-TW|en|ja>`。在解析其他參數前先找出 `--lang` 並套用，參數錯誤也以該語言顯示；不認得的語言以預設語言說明。
+  - 語系代碼與 gpui-component 相同（它有 `en`、`ja`、`zh-TW`），內建元件的文字跟著切換。
+- **翻譯的原則**（寫在 `app.yml` 開頭）：
+  - 英文、日文的值一律加雙引號，避免「: 」與空白後的 `#` 被 YAML 解讀。
+  - 英文不用依數量變化的寫法：「1 images」不對，改用「Images: %{count}」、「Delete %{count}」這類說法。群組至少 2 張，「%{count} images」可以用。
+  - 日文依 Windows 的用語：「フォルダー」、「ごみ箱」（macOS、Linux 為「ゴミ箱」，Finder 的「戻す」）。英文為 Recycle Bin／Trash、Finder 的「Put Back」。
+  - 「建議保留」英文為「Suggested to keep」，日文為「おすすめ」；「只保留建議的」為「Keep suggested only」／「おすすめだけ残す」。
+  - 旋轉的說明：卡片上只有一行，「Rotated 90° counterclockwise, then flipped horizontally」會被截斷。英文、日文改用 Windows「相片」的說法，順時針為右、逆時針為左：「Rotated 90° left, then mirrored」、「左に 90° 回転して左右反転した画像」。中文維持原樣。
+- **CLI 的標點**：輸出中原本寫在程式裡的「（）」與「：」移到 `cli.yml`（`summary.folder` 帶 `scope`、`member.line`、`failures.entry`），英文為半形。演算法與語言清單的分隔符號（「、」／「, 」）共用 `separator`。
+- **測試**：
+  - app：程式中用到的每個 key 在三個語言都有翻譯（原本的測試改為檢查 `Language::ALL`）；`app.yml` 中三個語言的 key 完全相同（從 YAML 的縮排整理出每個語言的 key；刪掉一個日文翻譯時會失敗）；語言名稱是各語言自己的；預設語言是後備語系；設定檔存取 `language`。
+  - CLI：程式中用到的 key 在三個語言都有翻譯（依情況選的 `hasher.entry` 等另外列出）；`--lang` 的解析（最後一個為準、不認得、缺少值、其他參數略過它）；英文的每行輸出用半形標點。
+- 實機檢查（Windows，debug 版）：
+  - 設定為英文時啟動：工具列、群組清單、卡片、狀態列、預覽的標題列、快捷鍵說明、移走檔案的確認對話框都是英文，沒有截斷（旋轉說明改短之後）。確認對話框按取消，檔案沒有移動。
+  - 從語言選單選「日本語」：整個視窗立即換成日文，設定檔寫入 `"language": "ja"`。日文的工具列、卡片、狀態列放得下。
+  - CLI：`-h` 與分析結果在三個語言都正常，選項說明依顯示寬度對齊；`--lang en --nope` 的錯誤是英文。
+- 測試共 92 個（core 51 + 快取 1 + 相似度 7 + CLI 8 + app 21 + 圖示工具 4），另有 1 個預設不執行的資源回收筒測試，全部通過。
 
 ## 6. 風險
 

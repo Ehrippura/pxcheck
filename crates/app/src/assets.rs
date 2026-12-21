@@ -7,8 +7,8 @@ use std::borrow::Cow;
 use gpui_kit::assets::{Assets, icon_assets};
 use gpui_kit::{AssetSource, Result, SharedString};
 
-// 群組清單的排序按鈕
-icon_assets!(ExtraIcons, [ArrowUpDown]);
+// 群組清單的排序按鈕、工具列的語言按鈕
+icon_assets!(ExtraIcons, [ArrowUpDown, Languages]);
 
 /// 先找另外內嵌的圖示，找不到再交給 gpui-kit 預設的那組。
 pub struct AppAssets;
@@ -36,7 +36,7 @@ mod tests {
 
     #[test]
     fn loads_extra_and_default_icons() {
-        for icon in [IconName::ArrowUpDown, IconName::Check] {
+        for icon in [IconName::ArrowUpDown, IconName::Languages, IconName::Check] {
             let path = icon.path();
             assert!(
                 matches!(AppAssets.load(&path), Ok(Some(data)) if !data.is_empty()),

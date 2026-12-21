@@ -1,274 +1,521 @@
 _version: 2
 
-# 介面文字。新增語系時在每個 key 下加上該語系的翻譯（例如 en: ...）。
+# 介面文字。每個 key 下依序為繁體中文（zh-TW）、英文（en）、日文（ja）的翻譯。
+# 新增語系時在每個 key 下加上該語系的翻譯，並加入 model::Language。
 # %{name} 為參數，由程式以 t!("key", name = value) 帶入。
+#
+# 撰寫時注意：
+# - 英文、日文一律加雙引號：沒加引號時，空白後的 # 會被當成註解，「: 」也會被當成另一層。
+# - 英文避免依數量變化的寫法（1 image／2 images），改用「Images: %{count}」這類不受數量影響的說法。
+# - 日文依 Windows 的用語：「フォルダー」、「ごみ箱」（macOS、Linux 為「ゴミ箱」）。
 
 toolbar:
   pick_folder:
     zh-TW: 選擇資料夾
+    en: "Choose folder"
+    ja: "フォルダーを選択"
   no_folder:
     zh-TW: 尚未選擇資料夾
+    en: "No folder selected"
+    ja: "フォルダーが選択されていません"
   recursive:
     zh-TW: 含子資料夾
+    en: "Include subfolders"
+    ja: "サブフォルダーを含める"
   rescan:
     zh-TW: 重新掃描
+    en: "Rescan"
+    ja: "再スキャン"
   cancel:
     zh-TW: 取消
+    en: "Cancel"
+    ja: "キャンセル"
 
 appearance:
   title:
     zh-TW: 外觀
+    en: "Appearance"
+    ja: "外観"
   tip:
     zh-TW: 外觀：%{appearance}
+    en: "Appearance: %{appearance}"
+    ja: "外観：%{appearance}"
   system:
     zh-TW: 跟隨系統
+    en: "System"
+    ja: "システムに合わせる"
   light:
     zh-TW: 淺色
+    en: "Light"
+    ja: "ライト"
   dark:
     zh-TW: 深色
+    en: "Dark"
+    ja: "ダーク"
+
+# 語言選單。name 是各語言自己的名稱，選單中以每個語系的 name 列出，不翻譯成目前的語言。
+language:
+  title:
+    zh-TW: 語言
+    en: "Language"
+    ja: "言語"
+  tip:
+    zh-TW: 語言：%{language}
+    en: "Language: %{language}"
+    ja: "言語：%{language}"
+  name:
+    zh-TW: 繁體中文
+    en: "English"
+    ja: "日本語"
 
 sensitivity:
   label:
     zh-TW: 相似度
+    en: "Similarity"
+    ja: "類似度"
   strict:
     zh-TW: 嚴格
+    en: "Strict"
+    ja: "厳しめ"
   normal:
     zh-TW: 一般
+    en: "Normal"
+    ja: "標準"
   loose:
     zh-TW: 寬鬆
+    en: "Loose"
+    ja: "緩め"
   strict_tip:
     zh-TW: 只找幾乎一樣的圖：縮放、重新壓縮、轉向
+    en: "Only nearly identical images: resized, recompressed or rotated"
+    ja: "ほぼ同じ画像だけを探します：拡大縮小、再圧縮、回転"
   normal_tip:
     zh-TW: 也找調過亮度等小幅修改的版本
+    en: "Also finds versions with small edits, such as a brightness change"
+    ja: "明るさの調整など、小さな修正を加えた画像も探します"
   loose_tip:
     zh-TW: 也找差異較大的版本，誤判會比較多
+    en: "Also finds versions with larger differences; expect more false matches"
+    ja: "違いの大きい画像も探します。誤検出は多くなります"
 
 dialog:
   pick_folder_confirm:
     zh-TW: 選擇此資料夾
+    en: "Select this folder"
+    ja: "このフォルダーを選択"
 
 message:
   idle:
     zh-TW: 請先選擇要檢查的資料夾
+    en: "Choose a folder to check"
+    ja: "確認するフォルダーを選択してください"
   open_last:
     zh-TW: 重新開啟上次的資料夾
+    en: "Reopen the last folder"
+    ja: "前回のフォルダーを開く"
   cancelled:
     zh-TW: 已取消
+    en: "Canceled"
+    ja: "キャンセルしました"
   cancelled_hint:
     zh-TW: 按「重新掃描」再次分析
+    en: "Click “Rescan” to analyze again"
+    ja: "「再スキャン」を押すと、もう一度分析します"
   no_groups:
     zh-TW: 沒有找到疑似重複的圖片
+    en: "No possible duplicates found"
+    ja: "重複の疑いがある画像は見つかりませんでした"
   no_groups_hint:
     zh-TW: 共檢查 %{images} 張圖片。可以把相似度調成「寬鬆」再看看。
+    en: "Images checked: %{images}. Try setting Similarity to “Loose”."
+    ja: "%{images} 枚の画像を確認しました。類似度を「緩め」にして試してみてください。"
   no_images:
     zh-TW: 這個資料夾中沒有圖片
+    en: "There are no images in this folder"
+    ja: "このフォルダーには画像がありません"
   no_images_hint_top_level:
     zh-TW: 目前只檢查第一層，可以勾選「含子資料夾」一併檢查。
+    en: "Only the top level was checked. Turn on “Include subfolders” to check them too."
+    ja: "今は最上位の階層だけを確認しています。「サブフォルダーを含める」をオンにすると、まとめて確認できます。"
   no_images_hint_recursive:
     zh-TW: 支援的格式：JPEG、PNG、GIF、WebP、BMP、TIFF
+    en: "Supported formats: JPEG, PNG, GIF, WebP, BMP, TIFF"
+    ja: "対応している形式：JPEG、PNG、GIF、WebP、BMP、TIFF"
 
 progress:
   starting:
     zh-TW: 準備中…
+    en: "Preparing…"
+    ja: "準備中…"
   scanning:
     zh-TW: 掃描中…已找到 %{found} 張圖片
+    en: "Scanning… images found: %{found}"
+    ja: "スキャン中…%{found} 枚の画像が見つかりました"
   hashing:
     zh-TW: 分析中 %{done} / %{total}
+    en: "Analyzing %{done} / %{total}"
+    ja: "分析中 %{done} / %{total}"
   grouping:
     zh-TW: 比對中…
+    en: "Comparing…"
+    ja: "比較中…"
   # 依平台的文字：<key>.windows／macos／linux，見 i18n::platform_key
   disposing:
     windows:
       zh-TW: 移到資源回收筒 %{done} / %{total}
+      en: "Moving to the Recycle Bin %{done} / %{total}"
+      ja: "ごみ箱に移動中 %{done} / %{total}"
     macos:
       zh-TW: 移到垃圾桶 %{done} / %{total}
+      en: "Moving to the Trash %{done} / %{total}"
+      ja: "ゴミ箱に移動中 %{done} / %{total}"
     linux:
       zh-TW: 移到垃圾桶 %{done} / %{total}
+      en: "Moving to the Trash %{done} / %{total}"
+      ja: "ゴミ箱に移動中 %{done} / %{total}"
   disposing_folder:
     zh-TW: 移到 _duplicates %{done} / %{total}
+    en: "Moving to _duplicates %{done} / %{total}"
+    ja: "_duplicates に移動中 %{done} / %{total}"
   restoring:
     zh-TW: 正在把檔案放回原處…
+    en: "Putting files back…"
+    ja: "ファイルを元の場所に戻しています…"
 
 group:
   number:
     zh-TW: "#%{number}"
+    en: "#%{number}"
+    ja: "#%{number}"
   identical:
     zh-TW: 完全相同
+    en: "Identical"
+    ja: "完全に同じ"
   similar:
     zh-TW: 相似
+    en: "Similar"
+    ja: "類似"
+  # 群組至少有 2 張，英文用複數
   count:
     zh-TW: "%{count} 張"
+    en: "%{count} images"
+    ja: "%{count} 枚"
   header:
     zh-TW: "群組 #%{number} · %{kind} · %{count} 張"
+    en: "Group #%{number} · %{kind} · %{count} images"
+    ja: "グループ #%{number} · %{kind} · %{count} 枚"
   keep_suggested:
     zh-TW: 只保留建議的
+    en: "Keep suggested only"
+    ja: "おすすめだけ残す"
   keep_suggested_tip:
     zh-TW: 保留 ★ 那張，其餘標記刪除，然後跳到下一組
+    en: "Keep the ★ image, mark the rest for deletion, then go to the next group"
+    ja: "★ の画像を残し、ほかは削除に指定して、次のグループに移ります"
   keep_all:
     zh-TW: 全部保留
+    en: "Keep all"
+    ja: "すべて残す"
   keep_all_tip:
     zh-TW: 不是重複，全部保留，然後跳到下一組
+    en: "Not duplicates: keep them all, then go to the next group"
+    ja: "重複ではないので、すべて残して次のグループに移ります"
   clear:
     zh-TW: 清除標記
+    en: "Clear marks"
+    ja: "指定を解除"
 
 # 群組清單上方的處理進度與每一列的處理狀態
 list:
   progress:
     zh-TW: 已處理 %{done} / %{total} 組
+    en: "Groups reviewed: %{done} / %{total}"
+    ja: "処理済み %{done} / %{total} グループ"
   resolve_identical:
     zh-TW: 一鍵處理完全相同的
+    en: "Resolve all identical"
+    ja: "完全に同じものをまとめて処理"
   resolve_identical_tip:
     zh-TW: "%{count} 組內容完全相同的群組：保留建議的那張，其餘標記刪除。已經處理過的群組不會改變。"
+    en: "Groups of identical images: %{count}. Keeps the suggested image in each and marks the rest for deletion. Groups already reviewed are not changed."
+    ja: "完全に同じ画像のグループ %{count} 件：おすすめの画像を残し、ほかを削除に指定します。処理済みのグループは変わりません。"
   deleting:
     zh-TW: 刪除 %{count} 張
+    en: "Delete %{count}"
+    ja: "%{count} 枚を削除"
   all_kept:
     zh-TW: 全部保留
+    en: "All kept"
+    ja: "すべて残す"
   partly_marked:
     zh-TW: 已標記 %{marked} / %{total}
+    en: "Marked %{marked} / %{total}"
+    ja: "指定済み %{marked} / %{total}"
   order_tip:
     zh-TW: 排序：%{order}
+    en: "Sort: %{order}"
+    ja: "並べ替え：%{order}"
   order_title:
     zh-TW: 排序方式
+    en: "Sort by"
+    ja: "並べ替え"
 
 order:
   kind:
     zh-TW: 依類型（完全相同的在前）
+    en: "Type (identical first)"
+    ja: "種類（完全に同じものが先）"
   reclaimable:
     zh-TW: 可釋放的空間
+    en: "Space to free"
+    ja: "空けられる容量"
   count:
     zh-TW: 張數
+    en: "Number of images"
+    ja: "枚数"
   path:
     zh-TW: 路徑
+    en: "Path"
+    ja: "パス"
 
 member:
   keep:
     zh-TW: ★ 建議保留
+    en: "★ Suggested to keep"
+    ja: "★ おすすめ"
   identical:
     zh-TW: 與建議保留的完全相同
+    en: "Identical to the suggested one"
+    ja: "おすすめと完全に同じ"
   similar:
     zh-TW: 相似度 %{percent}%（距離 %{distance}）
+    en: "Similarity %{percent}% (distance %{distance})"
+    ja: "類似度 %{percent}%（距離 %{distance}）"
+  # transform 見下方；英文的 transform 已是完整的說法
   orientation:
     zh-TW: "%{transform}的版本"
+    en: "%{transform}"
+    ja: "%{transform}した画像"
   undecodable:
     zh-TW: 無法解析圖片
+    en: "Cannot decode the image"
+    ja: "画像を読み込めません"
 
-# 旋轉、翻轉後才相似時，這張是建議保留的那張經過什麼轉換的版本
+# 旋轉、翻轉後才相似時，這張是建議保留的那張經過什麼轉換的版本。
+# 英文、日文以 Windows「相片」的說法稱順時針為右、逆時針為左，左右翻轉在英文稱 mirrored：
+# 卡片上只有一行，「counterclockwise, then flipped horizontally」會被截斷。
 transform:
   rotate90:
     zh-TW: 順時針轉 90°
+    en: "Rotated 90° right"
+    ja: "右に 90° 回転"
   rotate180:
     zh-TW: 轉 180°
+    en: "Rotated 180°"
+    ja: "180° 回転"
   rotate270:
     zh-TW: 逆時針轉 90°
+    en: "Rotated 90° left"
+    ja: "左に 90° 回転"
   flip_horizontal:
     zh-TW: 左右翻轉
+    en: "Mirrored"
+    ja: "左右反転"
   flip_vertical:
     zh-TW: 上下翻轉
+    en: "Flipped upside down"
+    ja: "上下反転"
   rotate90_flip_horizontal:
     zh-TW: 順時針轉 90° 再左右翻轉
+    en: "Rotated 90° right, then mirrored"
+    ja: "右に 90° 回転して左右反転"
   rotate270_flip_horizontal:
     zh-TW: 逆時針轉 90° 再左右翻轉
+    en: "Rotated 90° left, then mirrored"
+    ja: "左に 90° 回転して左右反転"
 
 # 每張圖的保留／刪除
 mark:
   keep:
     zh-TW: 保留
+    en: "Keep"
+    ja: "残す"
   delete:
     zh-TW: 刪除
+    en: "Delete"
+    ja: "削除"
 
 card:
   preview:
     zh-TW: 預覽（也可以雙擊縮圖）
+    en: "Preview (or double-click the thumbnail)"
+    ja: "プレビュー（サムネイルのダブルクリックでも開けます）"
   open:
     zh-TW: 用預設程式開啟
+    en: "Open with the default app"
+    ja: "既定のアプリで開く"
   reveal:
     zh-TW: 顯示檔案位置
+    en: "Show file location"
+    ja: "ファイルの場所を表示"
 
 preview:
   title:
     zh-TW: "群組 #%{group} · 第 %{position} / %{count} 張"
+    en: "Group #%{group} · %{position} of %{count}"
+    ja: "グループ #%{group} · %{position} / %{count} 枚目"
   close:
     zh-TW: 關閉
+    en: "Close"
+    ja: "閉じる"
   close_tip:
     zh-TW: 關閉預覽
+    en: "Close the preview"
+    ja: "プレビューを閉じる"
 
 # 快捷鍵說明（F1）
 shortcuts:
   title:
     zh-TW: 快捷鍵
+    en: "Keyboard shortcuts"
+    ja: "キーボードショートカット"
   button:
     zh-TW: 快捷鍵
+    en: "Shortcuts"
+    ja: "ショートカット"
   close:
     zh-TW: 確定
+    en: "OK"
+    ja: "OK"
   previous_group:
     zh-TW: 上一組
+    en: "Previous group"
+    ja: "前のグループ"
   next_group:
     zh-TW: 下一組
+    en: "Next group"
+    ja: "次のグループ"
   previous_image:
     zh-TW: 組內的上一張
+    en: "Previous image in the group"
+    ja: "グループ内の前の画像"
   next_image:
     zh-TW: 組內的下一張
+    en: "Next image in the group"
+    ja: "グループ内の次の画像"
   toggle_keep:
     zh-TW: 保留目前的圖片，再按一次取消
+    en: "Keep the current image; press again to undo"
+    ja: "今の画像を残す（もう一度押すと解除）"
   toggle_delete:
     zh-TW: 刪除目前的圖片，再按一次取消
+    en: "Delete the current image; press again to undo"
+    ja: "今の画像を削除（もう一度押すと解除）"
   keep_suggested:
     zh-TW: 只保留建議的，跳到下一組
+    en: "Keep suggested only and go to the next group"
+    ja: "おすすめだけ残して次のグループへ"
   keep_all:
     zh-TW: 全部保留，跳到下一組
+    en: "Keep all and go to the next group"
+    ja: "すべて残して次のグループへ"
   toggle_preview:
     zh-TW: 預覽目前的圖片，再按一次關閉
+    en: "Preview the current image; press again to close"
+    ja: "今の画像をプレビュー（もう一度押すと閉じる）"
   cancel:
     zh-TW: 關閉預覽；分析中則取消
+    en: "Close the preview, or cancel while analyzing"
+    ja: "プレビューを閉じる（分析中はキャンセル）"
   pick_folder:
     zh-TW: 選擇資料夾
+    en: "Choose a folder"
+    ja: "フォルダーを選択"
   rescan:
     zh-TW: 重新掃描
+    en: "Rescan"
+    ja: "再スキャン"
   show:
     zh-TW: 顯示這個說明
+    en: "Show this help"
+    ja: "このヘルプを表示"
   quit:
     zh-TW: 結束 pxcheck
+    en: "Quit pxcheck"
+    ja: "pxcheck を終了"
 
 # 選單列（macOS）
 menu:
   quit:
     zh-TW: 結束 pxcheck
+    en: "Quit pxcheck"
+    ja: "pxcheck を終了"
 
 thumbnail:
   loading:
     zh-TW: 載入中…
+    en: "Loading…"
+    ja: "読み込み中…"
   failed:
     zh-TW: 無法顯示
+    en: "Cannot display"
+    ja: "表示できません"
 
 failures:
   show:
     zh-TW: "%{count} 個檔案無法處理"
+    en: "Files that could not be processed: %{count}"
+    ja: "処理できなかったファイル：%{count} 件"
   title:
     zh-TW: 無法處理的檔案（%{count} 個）
+    en: "Files that could not be processed (%{count})"
+    ja: "処理できなかったファイル（%{count} 件）"
   not_found:
     zh-TW: 檔案不見了
+    en: "The file is gone"
+    ja: "ファイルが見つかりません"
   permission_denied:
     zh-TW: 沒有權限讀取
+    en: "No permission to read"
+    ja: "読み取る権限がありません"
   io:
     zh-TW: 無法讀取：%{detail}
+    en: "Cannot read: %{detail}"
+    ja: "読み取れません：%{detail}"
   unsupported:
     zh-TW: 格式不支援
+    en: "Unsupported format"
+    ja: "対応していない形式です"
   too_large:
     zh-TW: 圖片太大，無法解碼
+    en: "The image is too large to decode"
+    ja: "画像が大きすぎて読み込めません"
   corrupt:
     zh-TW: 檔案損毀
+    en: "The file is corrupt"
+    ja: "ファイルが壊れています"
 
 status:
   summary:
     zh-TW: 共 %{images} 張圖片 · %{groups} 組疑似重複 · 門檻 %{threshold}
+    en: "Images: %{images} · Possible duplicate groups: %{groups} · Threshold: %{threshold}"
+    ja: "画像 %{images} 枚 · 重複の疑いがあるグループ %{groups} 件 · しきい値 %{threshold}"
   pending:
     zh-TW: 已標記刪除 %{count} 張 · %{size}
+    en: "Marked for deletion: %{count} · %{size}"
+    ja: "削除に指定 %{count} 枚 · %{size}"
   dispose:
     zh-TW: "%{action}…"
+    en: "%{action}…"
+    ja: "%{action}…"
   undo:
     zh-TW: 復原
+    en: "Undo"
+    ja: "元に戻す"
   undo_tip:
     zh-TW: 把上一次移走的 %{count} 個檔案放回原處
+    en: "Put back the files moved last time (%{count})"
+    ja: "前回移動した %{count} 件のファイルを元の場所に戻します"
 
 # 移走標記刪除的檔案的方式。
 # 依平台的文字（<key>.windows／macos／linux，見 i18n::platform_key）：Windows 稱「資源回收筒」，
@@ -277,43 +524,77 @@ method:
   recycle_bin:
     windows:
       zh-TW: 移到資源回收筒
+      en: "Move to the Recycle Bin"
+      ja: "ごみ箱に移動"
     macos:
       zh-TW: 移到垃圾桶
+      en: "Move to the Trash"
+      ja: "ゴミ箱に移動"
     linux:
       zh-TW: 移到垃圾桶
+      en: "Move to the Trash"
+      ja: "ゴミ箱に移動"
   recycle_bin_action:
     windows:
       zh-TW: 移到資源回收筒
+      en: "Move to the Recycle Bin"
+      ja: "ごみ箱に移動"
     macos:
       zh-TW: 移到垃圾桶
+      en: "Move to the Trash"
+      ja: "ゴミ箱に移動"
     linux:
       zh-TW: 移到垃圾桶
+      en: "Move to the Trash"
+      ja: "ゴミ箱に移動"
   recycle_bin_description:
     windows:
       zh-TW: 之後可以從資源回收筒還原，或按狀態列的「復原」。
+      en: "You can restore them later from the Recycle Bin, or with “Undo” in the status bar."
+      ja: "あとでごみ箱から元に戻せます。ステータスバーの「元に戻す」でも戻せます。"
     macos:
       zh-TW: 之後可以在 Finder 的垃圾桶中「還原」。
+      en: "You can restore them later with “Put Back” in the Trash in Finder."
+      ja: "あとで Finder のゴミ箱で「戻す」を使うと元に戻せます。"
     linux:
       zh-TW: 之後可以從垃圾桶還原，或按狀態列的「復原」。
+      en: "You can restore them later from the Trash, or with “Undo” in the status bar."
+      ja: "あとでゴミ箱から元に戻せます。ステータスバーの「元に戻す」でも戻せます。"
   duplicates_folder:
     zh-TW: 移到 _duplicates 資料夾
+    en: "Move to the _duplicates folder"
+    ja: "_duplicates フォルダーに移動"
   duplicates_folder_action:
     zh-TW: 移到 _duplicates
+    en: "Move to _duplicates"
+    ja: "_duplicates に移動"
   duplicates_folder_description:
     zh-TW: 移到 %{path}，保留子資料夾結構，不會刪除。分析時會略過這個資料夾。
+    en: "Moves them to %{path}, keeping the subfolder structure. Nothing is deleted. This folder is skipped when analyzing."
+    ja: "%{path} に移動します。サブフォルダーの構成はそのままで、削除はしません。分析のときはこのフォルダーを対象外にします。"
 
 # 移走檔案前的確認
 confirm:
   title:
     zh-TW: 移走標記刪除的檔案
+    en: "Move the files marked for deletion"
+    ja: "削除に指定したファイルを移動"
   body:
     zh-TW: 將移走 %{count} 張圖片，共 %{size}。
+    en: "Images to move: %{count} (%{size} in total)."
+    ja: "%{count} 枚の画像（合計 %{size}）を移動します。"
   emptied_groups:
     zh-TW: 注意：其中 %{count} 組的圖片全部標記刪除，這些組不會留下任何一張。
+    en: "Note: in %{count} of these groups, every image is marked for deletion, so none of their images will remain."
+    ja: "注意：このうち %{count} グループは、すべての画像が削除に指定されています。これらのグループの画像は 1 枚も残りません。"
   more:
     zh-TW: …以及其他 %{count} 張
+    en: "…and %{count} more"
+    ja: "…ほか %{count} 枚"
   cancel:
     zh-TW: 取消
+    en: "Cancel"
+    ja: "キャンセル"
 
 # 移走檔案的結果
 result:
@@ -321,90 +602,166 @@ result:
   title:
     windows:
       zh-TW: 已移到資源回收筒
+      en: "Moved to the Recycle Bin"
+      ja: "ごみ箱に移動しました"
     macos:
       zh-TW: 已移到垃圾桶
+      en: "Moved to the Trash"
+      ja: "ゴミ箱に移動しました"
     linux:
       zh-TW: 已移到垃圾桶
+      en: "Moved to the Trash"
+      ja: "ゴミ箱に移動しました"
   title_folder:
     zh-TW: 已移到 _duplicates
+    en: "Moved to _duplicates"
+    ja: "_duplicates に移動しました"
   title_incomplete:
     zh-TW: 有些檔案沒有移動
+    en: "Some files were not moved"
+    ja: "移動しなかったファイルがあります"
   # 依平台的文字，見 i18n::platform_key
   done:
     windows:
       zh-TW: 已將 %{count} 張圖片移到資源回收筒，共 %{size}。可以從資源回收筒還原。
+      en: "Images moved to the Recycle Bin: %{count} (%{size} in total). You can restore them from the Recycle Bin."
+      ja: "%{count} 枚の画像（合計 %{size}）をごみ箱に移動しました。ごみ箱から元に戻せます。"
     macos:
       zh-TW: 已將 %{count} 張圖片移到垃圾桶，共 %{size}。可以在 Finder 的垃圾桶中「還原」。
+      en: "Images moved to the Trash: %{count} (%{size} in total). You can restore them with “Put Back” in the Trash in Finder."
+      ja: "%{count} 枚の画像（合計 %{size}）をゴミ箱に移動しました。Finder のゴミ箱で「戻す」を使うと元に戻せます。"
     linux:
       zh-TW: 已將 %{count} 張圖片移到垃圾桶，共 %{size}。可以從垃圾桶還原。
+      en: "Images moved to the Trash: %{count} (%{size} in total). You can restore them from the Trash."
+      ja: "%{count} 枚の画像（合計 %{size}）をゴミ箱に移動しました。ゴミ箱から元に戻せます。"
   done_folder:
     zh-TW: 已將 %{count} 張圖片移到 %{path}，共 %{size}。
+    en: "Images moved to %{path}: %{count} (%{size} in total)."
+    ja: "%{count} 枚の画像（合計 %{size}）を %{path} に移動しました。"
   stopped:
     zh-TW: 已停止，其餘 %{count} 張沒有處理。
+    en: "Stopped. Images not processed: %{count}."
+    ja: "停止しました。残りの %{count} 枚は処理していません。"
   failed:
     zh-TW: 以下 %{count} 個檔案沒有移動：
+    en: "These files were not moved (%{count}):"
+    ja: "次の %{count} 件のファイルは移動していません："
   log:
     zh-TW: 操作記錄：%{path}
+    en: "Log: %{path}"
+    ja: "操作ログ：%{path}"
   log_no_location:
     zh-TW: 找不到存放操作記錄的位置，這次沒有寫入記錄。
+    en: "No place was found to store the log, so no log was written this time."
+    ja: "操作ログの保存場所が見つからないため、今回はログを書き込んでいません。"
   log_failed:
     zh-TW: 無法寫入操作記錄 %{path}：%{detail}
+    en: "Cannot write the log %{path}: %{detail}"
+    ja: "操作ログ %{path} を書き込めません：%{detail}"
   open_log:
     zh-TW: 開啟操作記錄
+    en: "Open log"
+    ja: "操作ログを開く"
   undo:
     zh-TW: 復原
+    en: "Undo"
+    ja: "元に戻す"
   close:
     zh-TW: 確定
+    en: "OK"
+    ja: "OK"
   not_started:
     zh-TW: 無法開始處理，檔案都沒有移動：%{detail}
+    en: "Could not start, so no files were moved: %{detail}"
+    ja: "処理を開始できませんでした。ファイルは移動していません：%{detail}"
 
 # 復原：把上一次移走的檔案放回原處
 restore:
   title:
     zh-TW: 已復原
+    en: "Restored"
+    ja: "元に戻しました"
   title_incomplete:
     zh-TW: 有些檔案沒有放回
+    en: "Some files were not put back"
+    ja: "元に戻せなかったファイルがあります"
   done:
     zh-TW: 已將 %{count} 個檔案放回原處。
+    en: "Files put back: %{count}."
+    ja: "%{count} 件のファイルを元の場所に戻しました。"
   failed:
     zh-TW: 以下 %{count} 個檔案沒有放回：
+    en: "These files were not put back (%{count}):"
+    ja: "次の %{count} 件のファイルは戻していません："
   occupied:
     zh-TW: 原本的位置已經有檔案，沒有覆蓋
+    en: "A file already exists at the original location; it was not overwritten"
+    ja: "元の場所にすでにファイルがあるため、上書きしていません"
   # 依平台的文字，見 i18n::platform_key
   missing:
     windows:
       zh-TW: 找不到移走的檔案（可能已從資源回收筒清除或被移到別處）
+      en: "The moved file cannot be found (it may have been removed from the Recycle Bin or moved elsewhere)"
+      ja: "移動したファイルが見つかりません（ごみ箱から削除されたか、別の場所に移動された可能性があります）"
     macos:
       zh-TW: 找不到移走的檔案（可能已從垃圾桶清除或被移到別處）
+      en: "The moved file cannot be found (it may have been removed from the Trash or moved elsewhere)"
+      ja: "移動したファイルが見つかりません（ゴミ箱から削除されたか、別の場所に移動された可能性があります）"
     linux:
       zh-TW: 找不到移走的檔案（可能已從垃圾桶清除或被移到別處）
+      en: "The moved file cannot be found (it may have been removed from the Trash or moved elsewhere)"
+      ja: "移動したファイルが見つかりません（ゴミ箱から削除されたか、別の場所に移動された可能性があります）"
   # 只會在 macOS 上出現
   unsupported:
     zh-TW: 這個平台不支援從垃圾桶還原
+    en: "Restoring from the Trash is not supported on this platform"
+    ja: "このプラットフォームではゴミ箱から元に戻せません"
   failed_detail:
     zh-TW: 無法放回：%{detail}
+    en: "Cannot put back: %{detail}"
+    ja: "元に戻せません：%{detail}"
 
 # 沒有移走的原因
 dispose:
   not_found:
     zh-TW: 檔案不見了
+    en: "The file is gone"
+    ja: "ファイルが見つかりません"
   changed:
     zh-TW: 檔案在分析後被修改過
+    en: "The file was modified after the analysis"
+    ja: "分析のあとでファイルが変更されています"
   no_kept_file:
     zh-TW: 同一組要保留的檔案已經不存在
+    en: "The file to keep in this group no longer exists"
+    ja: "同じグループで残すファイルがもうありません"
   permission_denied:
     zh-TW: 沒有權限讀取
+    en: "No permission to read"
+    ja: "読み取る権限がありません"
   io:
     zh-TW: 無法讀取：%{detail}
+    en: "Cannot read: %{detail}"
+    ja: "読み取れません：%{detail}"
   failed:
     zh-TW: 無法移動：%{detail}
+    en: "Cannot move: %{detail}"
+    ja: "移動できません：%{detail}"
 
 error:
   dialog:
     zh-TW: 無法開啟資料夾選擇視窗：%{detail}
+    en: "Cannot open the folder picker: %{detail}"
+    ja: "フォルダーを選択するウィンドウを開けません：%{detail}"
   not_found:
     zh-TW: 找不到這個資料夾
+    en: "The folder cannot be found"
+    ja: "このフォルダーが見つかりません"
   permission_denied:
     zh-TW: 沒有權限讀取這個資料夾
+    en: "No permission to read this folder"
+    ja: "このフォルダーを読み取る権限がありません"
   io:
     zh-TW: 讀取資料夾失敗：%{detail}
+    en: "Failed to read the folder: %{detail}"
+    ja: "フォルダーを読み取れませんでした：%{detail}"

@@ -4,20 +4,30 @@ mod args;
 mod progress;
 mod report;
 
+use std::ffi::OsString;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
-use args::{Command, Resolved};
+use args::{Command, LANGUAGES, Resolved};
 use pxcheck_core::{HashCache, PerceptualHasher};
 
 // 文字放在 locales/cli.yml
 rust_i18n::i18n!("locales", fallback = "zh-TW");
 
 fn main() -> ExitCode {
-    rust_i18n::set_locale("zh-TW");
+    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
+    // 先套用 --lang 指定的語言，之後的訊息（包括參數錯誤）都用這個語言
+    rust_i18n::set_locale(LANGUAGES[0]);
+    match args::language(&args) {
+        Ok(language) => rust_i18n::set_locale(language),
+        Err(error) => {
+            eprintln!("{}\n\n{}", report::args_error(&error), report::usage());
+            return ExitCode::from(2);
+        }
+    }
 
-    let command = match args::parse(std::env::args_os().skip(1)) {
+    let command = match args::parse(args) {
         Ok(command) => command,
         Err(error) => {
             eprintln!("{}\n\n{}", report::args_error(&error), report::usage());

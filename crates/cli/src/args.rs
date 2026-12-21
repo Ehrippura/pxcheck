@@ -6,6 +6,10 @@ use std::path::PathBuf;
 use pxcheck_core::perceptual::{self, PerceptualHasher};
 use pxcheck_core::{AnalyzeOptions, ScanOptions};
 
+/// 可用的語言（rust-i18n 的語系代碼）。第一個是預設語言，也是缺少翻譯時的後備語系
+/// （見 `main.rs` 的 `i18n!`）。不依作業系統語言決定。
+pub const LANGUAGES: [&str; 3] = ["zh-TW", "en", "ja"];
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
     Help,
@@ -46,6 +50,27 @@ pub enum ArgsError {
         max: u32,
     },
     UnknownHasher(String),
+    UnknownLanguage(String),
+}
+
+/// 找出 `--lang` 指定的語言。要在解析其他參數前套用，參數的錯誤訊息才會是這個語言。
+/// 沒有指定時為預設語言；指定多次時以最後一個為準。
+pub fn language(args: &[OsString]) -> Result<&'static str, ArgsError> {
+    let mut language = LANGUAGES[0];
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        if arg == "--lang" {
+            let value = args
+                .next()
+                .ok_or_else(|| ArgsError::MissingValue("--lang".into()))?
+                .to_string_lossy();
+            language = LANGUAGES
+                .into_iter()
+                .find(|known| *known == value)
+                .ok_or_else(|| ArgsError::UnknownLanguage(value.into_owned()))?;
+        }
+    }
+    Ok(language)
 }
 
 pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgsError> {
@@ -70,6 +95,10 @@ pub fn parse(args: impl IntoIterator<Item = OsString>) -> Result<Command, ArgsEr
             Some(option @ "--hasher") => hasher = Some(next_value(&mut args, option)?),
             Some(option @ "--cache") => {
                 cache = Some(PathBuf::from(next_value(&mut args, option)?));
+            }
+            // 已由 `language` 處理，這裡只略過值
+            Some(option @ "--lang") => {
+                next_value(&mut args, option)?;
             }
             Some(option) if option.starts_with('-') && option.len() > 1 => {
                 return Err(ArgsError::UnknownOption(option.to_string()));
@@ -198,6 +227,34 @@ mod tests {
             Err(ArgsError::MissingValue("-t".into()))
         );
         assert_eq!(parse_strs(&["dir", "-h"]), Ok(Command::Help));
+    }
+
+    fn language_of(args: &[&str]) -> Result<&'static str, ArgsError> {
+        let args: Vec<_> = args.iter().map(OsString::from).collect();
+        language(&args)
+    }
+
+    #[test]
+    fn picks_the_language_before_other_arguments() {
+        assert_eq!(language_of(&["dir"]), Ok("zh-TW"));
+        assert_eq!(language_of(&["--lang", "en", "--nope"]), Ok("en"));
+        assert_eq!(
+            language_of(&["--lang", "en", "dir", "--lang", "ja"]),
+            Ok("ja")
+        );
+        assert_eq!(
+            language_of(&["--lang", "fr", "dir"]),
+            Err(ArgsError::UnknownLanguage("fr".into()))
+        );
+        assert_eq!(
+            language_of(&["dir", "--lang"]),
+            Err(ArgsError::MissingValue("--lang".into()))
+        );
+        // 其他參數的解析略過 --lang 與它的值
+        assert_eq!(
+            analyze_args(&["--lang", "en", "dir"]).folder,
+            PathBuf::from("dir")
+        );
     }
 
     #[test]

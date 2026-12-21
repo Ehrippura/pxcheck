@@ -106,12 +106,13 @@ mod tests {
     use rust_i18n::t;
 
     use super::*;
-    use crate::i18n::SUPPORTED_LOCALES;
+    use crate::model::Language;
 
     /// 說明清單的文字 key 存在變數中，i18n 的 key 掃描測試找不到，在這裡另外檢查。
     #[test]
     fn help_descriptions_are_translated() {
-        for locale in SUPPORTED_LOCALES {
+        for language in Language::ALL {
+            let locale = language.locale();
             for (_, key) in help() {
                 assert_ne!(t!(key, locale = locale), key, "{locale} 缺少翻譯：{key}");
             }

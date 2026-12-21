@@ -13,7 +13,7 @@ use rust_i18n::t;
 
 use crate::commands;
 use crate::keymap::{self, Cancel, PickFolder, Rescan};
-use crate::model::{Appearance, Scan};
+use crate::model::{Appearance, Language, Scan};
 
 use super::folder_path::FolderPath;
 use super::text;
@@ -41,6 +41,7 @@ impl RenderOnce for Toolbar {
         let busy = state.is_busy();
         let has_folder = state.folder().is_some();
         let appearance = state.appearance();
+        let language = state.language();
 
         let scan = self.scan.clone();
         let pick_button = Button::new("pick-folder")
@@ -131,12 +132,37 @@ impl RenderOnce for Toolbar {
                     .child(sensitivity),
             )
             .child(action)
-            .child(appearance_menu(
-                self.scan.clone(),
-                appearance,
-                theme.is_dark(),
-            ))
+            .child(
+                h_flex()
+                    .child(language_menu(self.scan.clone(), language))
+                    .child(appearance_menu(
+                        self.scan.clone(),
+                        appearance,
+                        theme.is_dark(),
+                    )),
+            )
     }
+}
+
+/// 選擇介面語言的按鈕與選單。各語言以自己的名稱列出。
+fn language_menu(scan: Entity<Scan>, current: Language) -> impl IntoElement {
+    Button::new("language")
+        .ghost()
+        .icon(IconName::Languages)
+        .tooltip(t!("language.tip", language = text::language(current)).into_owned())
+        .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+            Language::ALL.into_iter().fold(
+                menu.label(t!("language.title").into_owned()),
+                |menu, option| {
+                    let scan = scan.clone();
+                    menu.item(
+                        PopupMenuItem::new(text::language(option))
+                            .checked(option == current)
+                            .on_click(move |_, _, cx| commands::set_language(&scan, option, cx)),
+                    )
+                },
+            )
+        })
 }
 
 /// 選擇外觀的按鈕與選單。圖示是目前的淺色或深色，跟隨系統時也一樣。

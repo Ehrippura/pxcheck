@@ -36,8 +36,9 @@ pub struct MainView {
 impl MainView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let scan = cx.new(Scan::new);
-        // 在第一次繪製前套用設定中的外觀
+        // 在第一次繪製前套用設定中的外觀與語言
         theme::apply(scan.read(cx).appearance(), window, cx);
+        commands::apply_language(scan.read(cx).language(), cx);
         let thumbnails = scan.read(cx).thumbnails().clone();
         let preview = scan.read(cx).preview().clone();
         let subscriptions = vec![

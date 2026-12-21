@@ -2,6 +2,7 @@
 
 mod appearance;
 mod disposal;
+mod language;
 mod paths;
 mod preview;
 mod progress;
@@ -14,6 +15,7 @@ mod thumbnails;
 
 pub use appearance::Appearance;
 pub use disposal::{DisposalMethod, DisposalSummary, LogStatus, duplicates_dir};
+pub use language::Language;
 pub use preview::PreviewImage;
 pub use restore::RestoreSummary;
 pub use results::ScanResults;

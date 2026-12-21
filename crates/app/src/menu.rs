@@ -10,7 +10,11 @@ use crate::keymap::Quit;
 
 pub fn init(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
-    // 選單文字在這裡決定，之後若能在程式中切換語系，切換後要重新設定。
+    set_menus(cx);
+}
+
+/// 以目前的語言設定選單。選單文字在設定時決定，切換語言後要再呼叫一次。
+pub fn set_menus(cx: &mut App) {
     // macOS 會以程式名稱顯示第一個選單，這裡的名稱不會出現在畫面上。
     cx.set_menus([
         Menu::new("pxcheck").items([MenuItem::action(t!("menu.quit").into_owned(), Quit)])

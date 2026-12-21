@@ -27,6 +27,7 @@ use pxcheck_core::{
 
 use super::appearance::Appearance;
 use super::disposal::{DisposalMethod, DisposalSummary, duplicates_dir};
+use super::language::Language;
 use super::paths;
 use super::preview::Preview;
 use super::progress::ProgressRelay;
@@ -165,6 +166,10 @@ impl Scan {
 
     pub fn appearance(&self) -> Appearance {
         self.settings.appearance
+    }
+
+    pub fn language(&self) -> Language {
+        self.settings.language
     }
 
     pub fn state(&self) -> &ScanState {
@@ -345,6 +350,17 @@ impl Scan {
             return;
         }
         self.settings.appearance = appearance;
+        self.save_settings();
+        cx.notify();
+    }
+
+    /// 換介面語言。只記下設定，套用見 `commands::set_language`。分析或移動檔案時也可以換：
+    /// 狀態與錯誤都以型別保存，畫面重繪時就以新的語言顯示。
+    pub fn set_language(&mut self, language: Language, cx: &mut Context<Self>) {
+        if self.settings.language == language {
+            return;
+        }
+        self.settings.language = language;
         self.save_settings();
         cx.notify();
     }

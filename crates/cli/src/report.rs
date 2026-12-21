@@ -11,10 +11,20 @@ use pxcheck_core::{
 };
 use rust_i18n::t;
 
-use crate::args::ArgsError;
+use crate::args::{ArgsError, LANGUAGES};
 
 pub fn usage() -> String {
-    t!("usage", hashers = hasher_list()).into_owned()
+    t!(
+        "usage",
+        hashers = hasher_list(),
+        languages = language_list()
+    )
+    .into_owned()
+}
+
+/// 可用的語言，例如「zh-TW、en、ja」。
+fn language_list() -> String {
+    LANGUAGES.join(&t!("separator"))
 }
 
 /// 內建演算法清單，例如「phash（預設，門檻 10）、dhash（門檻 12）」。
@@ -36,7 +46,7 @@ fn hasher_list() -> String {
             .into_owned()
         })
         .collect::<Vec<_>>()
-        .join(&t!("hasher.separator"))
+        .join(&t!("separator"))
 }
 
 pub fn args_error(error: &ArgsError) -> String {
@@ -58,6 +68,12 @@ pub fn args_error(error: &ArgsError) -> String {
         ArgsError::UnknownHasher(id) => {
             t!("error.unknown_hasher", id = id, hashers = hasher_list()).into_owned()
         }
+        ArgsError::UnknownLanguage(language) => t!(
+            "error.unknown_language",
+            language = language,
+            languages = language_list()
+        )
+        .into_owned(),
     }
 }
 
@@ -114,8 +130,8 @@ pub fn analysis(root: &Path, options: &AnalyzeOptions, analysis: &Analysis) -> S
     };
     let _ = writeln!(
         out,
-        "{}（{scope}）",
-        t!("summary.folder", path = root.display())
+        "{}",
+        t!("summary.folder", path = root.display(), scope = scope)
     );
 
     if analysis.groups.is_empty() {
@@ -149,9 +165,12 @@ pub fn analysis(root: &Path, options: &AnalyzeOptions, analysis: &Analysis) -> S
         for failure in &analysis.failures {
             let _ = writeln!(
                 out,
-                "  {}：{}",
-                relative(root, &failure.path),
-                failure_reason(&failure.kind)
+                "  {}",
+                t!(
+                    "failures.entry",
+                    path = relative(root, &failure.path),
+                    reason = failure_reason(&failure.kind)
+                )
             );
         }
     }
@@ -190,9 +209,14 @@ fn write_group(out: &mut String, root: &Path, analysis: &Analysis, number: usize
         };
         let _ = writeln!(
             out,
-            "  {marker} {dimensions} · {} · {}（{note}）",
-            format_size(image.file.size),
-            relative(root, &image.file.path)
+            "  {marker} {}",
+            t!(
+                "member.line",
+                dimensions = dimensions,
+                size = format_size(image.file.size),
+                path = relative(root, &image.file.path),
+                note = note
+            )
         );
     }
 }
@@ -270,5 +294,58 @@ mod tests {
         assert_eq!(format_size(1024), "1.0 KB");
         assert_eq!(format_size(1536), "1.5 KB");
         assert_eq!(format_size(3 * 1024 * 1024 + 300 * 1024), "3.3 MB");
+    }
+
+    /// 程式中以 t 巨集取用的每個 key 在每個語言都要有翻譯，避免 key 打錯或漏加。
+    /// 依情況選擇、存在變數中的 key 另外列出。
+    #[test]
+    fn every_key_is_translated_in_every_language() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut keys = vec![
+            "hasher.entry".to_string(),
+            "hasher.default_entry".to_string(),
+        ];
+        for entry in std::fs::read_dir(src).unwrap() {
+            let source = std::fs::read_to_string(entry.unwrap().path()).unwrap();
+            for (start, _) in source.match_indices("t!(\"") {
+                // 排除 format! 這類名稱以 t 結尾的巨集
+                if source[..start].ends_with(|c: char| c.is_alphanumeric() || c == '_') {
+                    continue;
+                }
+                let rest = &source[start + 4..];
+                keys.push(rest[..rest.find('"').unwrap()].to_string());
+            }
+        }
+        assert!(keys.len() > 30, "只找到 {} 個 key", keys.len());
+        for language in LANGUAGES {
+            for key in &keys {
+                assert_ne!(
+                    t!(key.as_str(), locale = language),
+                    key.as_str(),
+                    "{language} 缺少翻譯：{key}"
+                );
+            }
+        }
+    }
+
+    /// 英文的訊息不夾雜中日文的全形標點。
+    #[test]
+    fn english_lines_use_ascii_punctuation() {
+        let line = t!(
+            "member.line",
+            locale = "en",
+            dimensions = "10×10",
+            size = "1.0 KB",
+            path = "a.jpg",
+            note = "identical"
+        );
+        assert_eq!(line, "10×10 · 1.0 KB · a.jpg (identical)");
+        let entry = t!(
+            "failures.entry",
+            locale = "en",
+            path = "a.jpg",
+            reason = "x"
+        );
+        assert_eq!(entry, "a.jpg: x");
     }
 }

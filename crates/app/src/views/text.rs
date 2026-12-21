@@ -9,7 +9,9 @@ use pxcheck_core::{
 use rust_i18n::t;
 
 use crate::i18n::platform_key;
-use crate::model::{Appearance, DisposalMethod, GroupMarks, LogStatus, ScanError, ScanResults};
+use crate::model::{
+    Appearance, DisposalMethod, GroupMarks, Language, LogStatus, ScanError, ScanResults,
+};
 
 /// 常見的 I/O 錯誤使用自己的翻譯，不直接顯示作業系統的訊息，
 /// 因為那會跟著系統語言（例如日文 Windows 會顯示日文）。
@@ -31,6 +33,11 @@ pub fn appearance(appearance: Appearance) -> String {
         Appearance::Dark => t!("appearance.dark"),
     }
     .into_owned()
+}
+
+/// 語言以它自己的名稱顯示（例如英文介面中也顯示「日本語」），看不懂目前的語言也找得到。
+pub fn language(language: Language) -> String {
+    t!("language.name", locale = language.locale()).into_owned()
 }
 
 pub fn group_order(order: GroupOrder) -> String {

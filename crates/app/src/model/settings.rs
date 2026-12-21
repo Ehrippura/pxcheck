@@ -12,6 +12,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use super::appearance::Appearance;
 use super::disposal::DisposalMethod;
+use super::language::Language;
 use super::paths;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -32,6 +33,9 @@ pub struct Settings {
     /// 淺色、深色或跟隨系統。
     #[serde(with = "named")]
     pub appearance: Appearance,
+    /// 介面語言。
+    #[serde(with = "named")]
+    pub language: Language,
 }
 
 impl Default for Settings {
@@ -43,6 +47,7 @@ impl Default for Settings {
             disposal: DisposalMethod::default(),
             last_folder: None,
             appearance: Appearance::default(),
+            language: Language::default(),
         }
     }
 }
@@ -113,6 +118,18 @@ impl Named for Appearance {
     ];
 }
 
+/// 存語系代碼，與 rust-i18n、gpui-component 使用的相同。
+impl Named for Language {
+    const NAMES: &'static [(Self, &'static str)] = &[
+        (
+            Language::TraditionalChinese,
+            Language::TraditionalChinese.locale(),
+        ),
+        (Language::English, Language::English.locale()),
+        (Language::Japanese, Language::Japanese.locale()),
+    ];
+}
+
 impl Named for GroupOrder {
     const NAMES: &'static [(Self, &'static str)] = &[
         (GroupOrder::Kind, "kind"),
@@ -162,6 +179,7 @@ mod tests {
             disposal: DisposalMethod::DuplicatesFolder,
             last_folder: Some(PathBuf::from("F:/照片")),
             appearance: Appearance::Dark,
+            language: Language::Japanese,
         };
         settings.save_to(&path).unwrap();
         assert_eq!(Settings::load_from(&path), settings);
@@ -174,6 +192,7 @@ mod tests {
             "{json}"
         );
         assert!(json.contains("\"appearance\": \"dark\""), "{json}");
+        assert!(json.contains("\"language\": \"ja\""), "{json}");
     }
 
     #[test]
@@ -184,7 +203,7 @@ mod tests {
 
         fs::write(
             &path,
-            r#"{ "recursive": false, "sensitivity": "extreme", "order": 3, "appearance": "sepia", "future": 1 }"#,
+            r#"{ "recursive": false, "sensitivity": "extreme", "order": 3, "appearance": "sepia", "language": "xx", "future": 1 }"#,
         )
         .unwrap();
         let loaded = Settings::load_from(&path);
@@ -192,6 +211,7 @@ mod tests {
         assert_eq!(loaded.sensitivity, Sensitivity::default());
         assert_eq!(loaded.order, GroupOrder::default());
         assert_eq!(loaded.appearance, Appearance::default());
+        assert_eq!(loaded.language, Language::default());
 
         fs::write(&path, b"not json").unwrap();
         assert_eq!(Settings::load_from(&path), Settings::default());
